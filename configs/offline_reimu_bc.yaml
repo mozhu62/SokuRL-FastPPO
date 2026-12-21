@@ -1,0 +1,15 @@
+# 只读复用 IQL 灵梦数据及原玩家划分；输出与在线 PPO 隔离。
+data: ../soku_cql/data/replay_cards_reimu_training_big_mirror
+split_file: ../soku_cql/data/replay_cards_reimu_training_big_mirror/train_val_split.json
+output: outputs/action_level/offline_reimu_bc_v1
+seed: 20261011
+device: cuda:0
+cpu_threads: 2
+cache_shards: 3
+batch_size: 8
+learning_rate: 0.0001
+steps: 2000
+log_interval: 10
+save_interval: 50
+validation_interval: 100
+validation_batches: 4

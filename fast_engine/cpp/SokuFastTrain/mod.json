@@ -1,0 +1,5 @@
+{
+  "name": "SokuFastTrain",
+  "version": "1.0.0",
+  "description": "Dedicated NoRender uncapped-FPS lockstep RL training module for th123 1.10a"
+}

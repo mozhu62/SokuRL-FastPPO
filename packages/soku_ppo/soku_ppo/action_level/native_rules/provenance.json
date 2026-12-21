@@ -1,0 +1,13 @@
+﻿{
+    "executable_sha256":  "f0db93660ceb8635a1921e0ba4686fcfbd5c492311dee6ef7061b7bada16731e",
+    "source_sha256":  {
+                          "normal_attacks.py":  "a0854f928d12abf060f7ed0136201e0ab193b6f43171c9e434d6d03d5fb31795",
+                          "ground_dash.py":  "836e4fdf45e422d7c222c7afc3db6cf3c5a466719f80d9a5d7780e9c9c23e632",
+                          "air_movement.py":  "edbef84c625efa6ec75d7f98b86828b7455fd1f0ff7a6bcddf5db402de71a913",
+                          "system_inputs.py":  "158e16ec24585c55bbd375859061a033a7b6aff7026806936938fc28dff77468",
+                          "state.py":  "c6e1d5697579bf04b84c9f89ecfce248494d932083d18001d6fc836d82669c55",
+                          "reimu_input.py":  "05bd63300d1a7316393d12263d45959d92a809f12aa7231c3f1b0a991ce09303",
+                          "skills.py":  "a6c827c414c72d492588fcb7b8262fbbebbfa0138de936d124902a01fd388664"
+                      },
+    "scope":  "pure_input_selection_reference_not_live_acceptance_or_future_prediction"
+}

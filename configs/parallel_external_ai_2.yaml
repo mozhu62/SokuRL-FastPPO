@@ -1,0 +1,31 @@
+# 两环境独立推理：每个 Worker 在自己的进程内加载模型，只绑定下面两个游戏。
+game_roots:
+  - 'C:\Games\th123_env'
+  - 'C:\Games\th123_env - 副本'
+launch_missing: true
+game_start_timeout: 30.0
+opponent: external_ai
+ai_exe: 'C:\FXTZ_AI\tools\th123-ai\build-bridge\Release\th123_ai_bridge.exe'
+ai_source: 'C:\Games\th123_env\th123ai'
+ai_script: script/05_youmu_main.ai
+# 日常续训沿用双环境已提交的模型及优化器。
+resume: outputs/reimu_youmu_external_ai_parallel2/last.pt
+output: outputs/reimu_youmu_external_ai_parallel2
+steps_per_env: 256
+epochs: 8
+exploration_temperature: 0.8
+exploration_uniform_mix: 0.01
+entropy_coef: 0.003
+bc_warmup_matches: 50
+# 显式覆盖旧检查点中关闭的奖励系数。
+pressure_reward: 0.02
+combo_reward: 0.05
+actor_device: cuda:0
+actor_threads: 1
+inference_mode: independent
+learner_device: cuda:0
+# 3050 Laptop 4GB：冻结主干只预计算一次，缓存放 CPU，给游戏和推理保留显存。
+learner_threads: 2
+cache_frozen_features: true
+feature_cache_minibatch_size: 512
+timeout: 180.0

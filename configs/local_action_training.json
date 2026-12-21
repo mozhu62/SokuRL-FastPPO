@@ -1,0 +1,11 @@
+{
+  "game_roots": [
+    "C:\\Games\\th123_env",
+    "C:\\Games\\th123_env"
+  ],
+  "profile": "keyframe_ppo_bc31000_godai_lowexplore_chargev6_20261018",
+  "output": "outputs/action_level/keyframe_ppo_bc31k_lowexplore_chargev6_20261018",
+  "training_config": "configs/reimu_keyframe_ppo_bc31k_godai_lowexplore.yaml",
+  "initialize_offline": "outputs/action_level/keyframe_iql_v7_inference/actor_40000.pt",
+  "monitor_port": 8768
+}

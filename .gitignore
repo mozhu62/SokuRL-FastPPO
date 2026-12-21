@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+dist/
+build/
+.venv/
+venv/
+
+# C++ / MSVC / CMake
+build-*/
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.exe
+*.dll
+*.so
+*.dylib
+CMakeFiles/
+CMakeCache.txt
+
+# Training outputs, logs, datasets & game binaries (NEVER commit copyrighted or private data)
+outputs/
+league_run/
+ppo_godai_run/
+rep_autopsy/
+data/
+*.log
+*.jsonl
+*.csv
+*.npz
+*.sokubin
+*.rep
+*.dat
+*.bak
+*.bak-*
+web_panel_settings.json
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

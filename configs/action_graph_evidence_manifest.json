@@ -1,0 +1,18 @@
+{
+  "schema": "action_graph_evidence_manifest_v1",
+  "recovery_baselines": [
+    "outputs/action_graph/reimu_close_a_natural_recovery_v1.json",
+    "outputs/action_graph/reimu_236b_block_natural_recovery_v1.json",
+    "outputs/action_graph/reimu_623c_block_natural_recovery_v1.json",
+    "outputs/action_graph/reimu_214b_block_natural_recovery_v1.json",
+    "outputs/action_graph/reimu_421b_block_natural_recovery_v1.json",
+    "outputs/action_graph/reimu_214b_block_natural_recovery_v2.json",
+    "outputs/action_graph/reimu_421b_block_natural_recovery_v2.json",
+    "outputs/action_graph/reimu_214b_block_natural_recovery_distance150_v1.json",
+    "outputs/action_graph/reimu_236b_block_natural_recovery_blue_v1.json",
+    "outputs/action_graph/reimu_421c_block_natural_recovery_blue_v1.json",
+    "outputs/action_graph/reimu_214b_whiff_natural_recovery_blue_v1.json",
+    "outputs/action_graph/reimu_623c_block_natural_recovery_blue_v1.json"
+  ],
+  "note": "默认审计必须加载这些自然恢复基线，防止再次把已纠正的边界转移计为直接取消"
+}

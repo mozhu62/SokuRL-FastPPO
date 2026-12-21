@@ -1,0 +1,284 @@
+{
+  "executable": "C:\\Games\\th123_env\\th123\\th123.exe",
+  "sha256": "f0db93660ceb8635a1921e0ba4686fcfbd5c492311dee6ef7061b7bada16731e",
+  "image_base": "0x400000",
+  "reimu_vtable": "0x85bf4c",
+  "entries": {
+    "update": "0x490490",
+    "handleInputs": "0x4ae670",
+    "checkAllMotionInputs": "0x487020"
+  },
+  "helper_calls": [
+    {
+      "call": "0x4ae72c",
+      "target": "0x487990",
+      "function": "handleGroundBE"
+    },
+    {
+      "call": "0x4ae742",
+      "target": "0x489e90",
+      "function": "handleHJInput"
+    },
+    {
+      "call": "0x4ae753",
+      "target": "0x48a220",
+      "function": "handleGroundDash"
+    },
+    {
+      "call": "0x4ae764",
+      "target": "0x487ab0",
+      "function": "handleAirBE"
+    },
+    {
+      "call": "0x4ae78e",
+      "target": "0x48a380",
+      "function": "handleFwdAirDash"
+    },
+    {
+      "call": "0x4ae7a2",
+      "target": "0x48a470",
+      "function": "handleBackAirDash"
+    },
+    {
+      "call": "0x4ae7b4",
+      "target": "0x48a560",
+      "function": "handleNormalFlight"
+    },
+    {
+      "call": "0x4aed33",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4aeda7",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4aee22",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4aee9d",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4aef11",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4aef76",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4aeff1",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af05c",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af0be",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af139",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af1a4",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af206",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af27e",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af2e9",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af34b",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af3c3",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af42e",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af490",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af508",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af573",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af5d5",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af64d",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af6b8",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4af71a",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4afb5c",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4afbd7",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4afc5b",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4afcd6",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4afd4d",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4afdc4",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4afe3c",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4afeb0",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4aff28",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4aff9c",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4b0014",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4b007f",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4b00f3",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4b016b",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4b01d6",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4b024a",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4b0358",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4b03dd",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4b046d",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4b04b4",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4b0500",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4b0571",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    },
+    {
+      "call": "0x4b0637",
+      "target": "0x489610",
+      "function": "getMoveLock"
+    }
+  ],
+  "scope": "static_read_only_no_game_changes"
+}

@@ -1,0 +1,30 @@
+# 复用旧骨干；每步监督 32×32 帧，关键帧取自 GameAction 切换，禁止本机训练。
+data: /mnt/fastdata1/fxtzai/replay_cards_reimu_training_big_mirror
+split_file: /mnt/fastdata1/fxtzai/replay_cards_reimu_training_big_mirror/train_val_split.json
+normalization: configs/bc_baseline_normalization.json
+output: outputs/action_level/reimu_keyframe_flight_v7
+label_schema: reimu_game_action_keyframes_v7
+graph_audit: audit_full_final/status.json
+history: 256
+seed: 42
+device: cuda:0
+cpu_threads: 8
+# 当前完整数据集的紧凑数组上限约 29.1 GiB；服务器启动时另检查可用内存。
+cache_gb: 32
+preload_replays: true
+# 性能参数可单独调整续训；不改变逐步派生的回放和帧位置抽样。
+loader_workers: 4
+loader_lookahead_batches: 4
+prefetch_batches: 3
+steps: 65000
+batch_size: 32
+sequence_length: 32
+keyframe_weight: 32
+learning_rate: 0.0001
+weight_decay: 0.0001
+max_grad_norm: 10
+amp: true
+log_interval: 20
+save_interval: 1000
+validation_interval: 1000
+validation_batches: 20

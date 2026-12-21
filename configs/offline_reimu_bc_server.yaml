@@ -1,0 +1,19 @@
+# 当前架构从零做 BC；不载入 IQL 权重，不使用奖励和优势权重。
+data: /mnt/fastdata1/rltest/replay_cards_reimu_training_big_mirror
+split_file: /mnt/fastdata1/rltest/replay_cards_reimu_training_big_mirror/train_val_split.json
+output: /mnt/fastdata1/rltest/SOKU_ACTION_BC/outputs/reimu_youmu_bc_v2_20000
+label_mode: graph_candidate_v2
+seed: 17
+device: cuda:0
+cpu_threads: 8
+cache_shards: 24
+pool_steps: 100
+batch_size: 32
+learning_rate: 0.0001
+max_grad_norm: 0.5
+amp: true
+steps: 20000
+log_interval: 20
+save_interval: 500
+validation_interval: 500
+validation_batches: 16

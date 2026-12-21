@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Soku AI 控制台 · 非想天则 1P/2P 联机与热切换对战舱</title>
+<style>
+  :root {
+    --shrine-void: #0f1014;
+    --shrine-panel: #16181f;
+    --shrine-elevated: #1e212b;
+    --shrine-inset: #0b0c10;
+    --shrine-border: rgba(255, 248, 240, 0.08);
+    --shrine-border-strong: rgba(255, 248, 240, 0.17);
+
+    --hakurei-vermilion: #d9483b;
+    --hakurei-vermilion-soft: rgba(217, 72, 59, 0.14);
+    --hakurei-vermilion-ring: rgba(217, 72, 59, 0.45);
+    --soku-gold: #d4a24c;
+    --soku-gold-soft: rgba(212, 162, 76, 0.14);
+    --jade-ok: #38a878;
+    --jade-soft: rgba(56, 168, 120, 0.14);
+    --slate-2p: #4f84c4;
+    --slate-2p-soft: rgba(79, 132, 196, 0.15);
+
+    --ink-1: #f3efe9;
+    --ink-2: #b9b3a8;
+    --ink-3: #837d73;
+    --ink-4: #5a554e;
+
+    --font-sans: "Segoe UI Variable Text", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--shrine-void);
+    color: var(--ink-1);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  .shell {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 16px 20px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* --- Topbar --- */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    background: var(--shrine-panel);
+    border: 1px solid var(--shrine-border);
+    border-radius: 10px;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .shrine-seal {
+    width: 28px; height: 28px; border-radius: 6px;
+    background: var(--hakurei-vermilion-soft);
+    border: 1px solid var(--hakurei-vermilion-ring);
+    display: grid; place-items: center;
+    color: var(--hakurei-vermilion); font-weight: 700; font-size: 13px;
+  }
+  .brand-title { font-size: 15px; font-weight: 600; color: var(--ink-1); }
+  .brand-sub { font-size: 12px; color: var(--ink-3); }
+
+  .conn-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 10px; border-radius: 6px;
+    background: var(--shrine-inset); border: 1px solid var(--shrine-border);
+    font-size: 12px; color: var(--ink-2);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-4); flex-shrink: 0; }
+  .dot.ok { background: var(--jade-ok); }
+  .dot.warn { background: var(--soku-gold); }
+  .dot.live { background: var(--hakurei-vermilion); }
+
+  button {
+    font-family: inherit; font-size: 13px; font-weight: 500;
+    border-radius: 6px; border: 1px solid var(--shrine-border-strong);
+    background: var(--shrine-elevated); color: var(--ink-1);
+    padding: 7px 13px; cursor: pointer;
+    transition: background 140ms var(--ease-out), border-color 140ms var(--ease-out), transform 110ms var(--ease-out);
+    display: inline-flex; align-items: center; gap: 6px; min-height: 34px;
+  }
+  button:hover:not(:disabled) { background: #262a36; border-color: rgba(255, 248, 240, 0.28); }
+  button:active:not(:disabled) { transform: scale(0.98); }
+  button:focus-visible { outline: 2px solid var(--hakurei-vermilion); outline-offset: 2px; }
+  button:disabled { opacity: 0.48; cursor: not-allowed; }
+
+  .btn-primary { background: var(--hakurei-vermilion); border-color: var(--hakurei-vermilion); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: #e25548; border-color: #e25548; }
+  .btn-ghost { background: transparent; border-color: var(--shrine-border); color: var(--ink-2); }
+  .btn-ghost:hover:not(:disabled) { background: var(--shrine-elevated); color: var(--ink-1); }
+
+  /* --- Signature Focal Point: Live Fight Stage HUD --- */
+  .stage-hud {
+    background: var(--shrine-panel);
+    border: 1px solid var(--shrine-border-strong);
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .stage-fighters { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; }
+  .fighter-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .fighter-side.p2 { text-align: right; }
+  .fighter-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .fighter-side.p2 .fighter-head { flex-direction: row-reverse; }
+  .fighter-name { font-size: 14px; font-weight: 600; color: var(--ink-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fighter-tag { font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; flex-shrink: 0; }
+  .tag-me { background: var(--hakurei-vermilion-soft); color: #f4867c; border: 1px solid var(--hakurei-vermilion-ring); }
+  .tag-opp { background: var(--slate-2p-soft); color: #90bce8; border: 1px solid rgba(79, 132, 196, 0.35); }
+  .hp-val { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .hp-track { height: 10px; background: var(--shrine-inset); border: 1px solid var(--shrine-border); border-radius: 5px; overflow: hidden; display: flex; }
+  .fighter-side.p1 .hp-track { justify-content: flex-end; }
+  .hp-fill { height: 100%; transition: width 120ms linear; }
+  .hp-fill.me { background: var(--hakurei-vermilion); }
+  .hp-fill.opp { background: var(--slate-2p); }
+
+  .stage-center { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 140px; }
+  .round-row { display: flex; align-items: center; gap: 8px; }
+  .orbs { display: flex; gap: 4px; }
+  .orb { width: 9px; height: 9px; border-radius: 50%; background: var(--shrine-inset); border: 1px solid var(--shrine-border-strong); }
+  .orb.won-me { background: var(--hakurei-vermilion); border-color: var(--hakurei-vermilion); }
+  .orb.won-opp { background: var(--slate-2p); border-color: var(--slate-2p); }
+  .round-label { font-size: 12px; font-weight: 600; color: var(--soku-gold); letter-spacing: 0.04em; }
+  .frame-meta { font-size: 11px; color: var(--ink-3); text-align: center; }
+
+  .telemetry-strip {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding-top: 8px; border-top: 1px solid var(--shrine-border);
+    flex-wrap: wrap; font-size: 12px;
+  }
+  .film-chain {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 9px; border-radius: 5px;
+    background: var(--soku-gold-soft); border: 1px solid rgba(212, 162, 76, 0.28);
+    color: #ecd097;
+  }
+  .film-chain .arrow { color: var(--ink-3); }
+  .live-stats { display: flex; align-items: center; gap: 14px; color: var(--ink-2); flex-wrap: wrap; }
+  .live-stats strong { color: var(--ink-1); font-weight: 600; }
+
+  .warn-banner {
+    padding: 8px 10px; border-radius: 6px;
+    background: rgba(212, 162, 76, 0.14); border: 1px solid rgba(212, 162, 76, 0.35);
+    color: #f0d49b; font-size: 12px; display: none;
+  }
+  .info-banner {
+    padding: 8px 10px; border-radius: 6px;
+    background: var(--jade-soft); border: 1px solid rgba(56, 168, 120, 0.35);
+    color: #8ee0ba; font-size: 12px; display: none;
+  }
+
+  /* --- Main Two-Column Cockpit --- */
+  .cockpit { display: grid; grid-template-columns: 1.15fr 0.95fr; gap: 12px; align-items: start; }
+  @media (max-width: 960px) {
+    .cockpit { grid-template-columns: 1fr; }
+    .stage-fighters { grid-template-columns: 1fr; }
+    .fighter-side.p2 { text-align: left; }
+    .fighter-side.p2 .fighter-head { flex-direction: row; }
+  }
+
+  .panel {
+    background: var(--shrine-panel); border: 1px solid var(--shrine-border);
+    border-radius: 10px; padding: 16px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .panel-title { font-size: 15px; font-weight: 600; color: var(--ink-1); display: flex; align-items: center; gap: 8px; }
+  .panel-sub { font-size: 12px; color: var(--ink-3); }
+
+  .switch-wrap { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); cursor: pointer; user-select: none; }
+  .switch-btn {
+    width: 40px; height: 22px; min-height: 22px; padding: 2px; border-radius: 999px;
+    background: var(--shrine-inset); border: 1px solid var(--shrine-border-strong); position: relative;
+  }
+  .switch-btn::after {
+    content: ""; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--ink-3); position: absolute; left: 2px; top: 2px;
+    transition: transform 150ms var(--ease-out), background 150ms var(--ease-out);
+  }
+  .switch-btn.on { background: var(--hakurei-vermilion-soft); border-color: var(--hakurei-vermilion); }
+  .switch-btn.on::after { transform: translateX(18px); background: var(--hakurei-vermilion); }
+
+  .section-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); margin-bottom: 6px; }
+  .model-grid { display: flex; flex-direction: column; gap: 7px; }
+  .model-card {
+    width: 100%; text-align: left; padding: 10px 12px;
+    background: var(--shrine-inset); border: 1px solid var(--shrine-border);
+    border-radius: 6px; display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; min-height: 44px;
+  }
+  .model-card:hover:not(:disabled) { background: #14161d; border-color: var(--shrine-border-strong); }
+  .model-card.active { background: var(--hakurei-vermilion-soft); border-color: var(--hakurei-vermilion); }
+  .model-main { min-width: 0; flex: 1; }
+  .model-name-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .model-name { font-size: 13px; font-weight: 600; color: var(--ink-1); }
+  .badge { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--shrine-elevated); border: 1px solid var(--shrine-border); color: var(--ink-2); font-weight: 500; }
+  .badge.film { background: var(--soku-gold-soft); border-color: rgba(212, 162, 76, 0.35); color: #ecd097; }
+  .model-desc { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+  .model-state { font-size: 11px; font-weight: 600; color: var(--ink-3); flex-shrink: 0; }
+  .model-card.active .model-state { color: #f6968d; }
+
+  /* Inline 3-way pills */
+  .side-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .pill-btn {
+    justify-content: center; text-align: center; padding: 7px 8px;
+    background: var(--shrine-inset); border: 1px solid var(--shrine-border);
+    font-size: 12px; min-height: 36px;
+  }
+  .pill-btn.active { background: var(--hakurei-vermilion-soft); border-color: var(--hakurei-vermilion); color: #f8aba4; }
+
+  .opp-quick-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .opp-btn {
+    padding: 5px 10px; min-height: 30px; font-size: 12px;
+    background: var(--shrine-panel); border: 1px solid var(--shrine-border-strong); color: var(--ink-2);
+  }
+  .opp-btn.trained { border-color: rgba(212, 162, 76, 0.32); color: #ecd097; }
+  .opp-btn.active { background: var(--soku-gold-soft); border-color: var(--soku-gold); color: #fff2d1; font-weight: 600; }
+  .chk-row { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2); cursor: pointer; user-select: none; }
+  .chk-row input { width: 14px; height: 14px; accent-color: var(--hakurei-vermilion); cursor: pointer; }
+
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .key-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  @media (max-width: 600px) { .field-row { grid-template-columns: 1fr; } .key-grid { grid-template-columns: repeat(2, 1fr); } }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 12px; color: var(--ink-2); font-weight: 500; }
+  select, input[type="text"], input[type="number"] {
+    width: 100%; height: 34px; padding: 0 9px;
+    background: var(--shrine-inset); color: var(--ink-1);
+    border: 1px solid var(--shrine-border-strong); border-radius: 6px;
+    font-family: inherit; font-size: 13px; outline: none;
+  }
+  select:focus, input:focus { border-color: var(--hakurei-vermilion); }
+
+  .seg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .seg-btn {
+    flex-direction: column; align-items: flex-start; gap: 2px;
+    padding: 9px 11px; background: var(--shrine-inset); border: 1px solid var(--shrine-border);
+    min-height: 54px; text-align: left;
+  }
+  .seg-btn .seg-t { font-size: 13px; font-weight: 600; color: var(--ink-1); }
+  .seg-btn .seg-d { font-size: 11px; color: var(--ink-3); font-weight: 400; }
+  .seg-btn.active { background: var(--slate-2p-soft); border-color: var(--slate-2p); }
+  .seg-btn.active .seg-t { color: #b7d6f7; }
+
+  .subbox {
+    background: var(--shrine-inset); border: 1px solid var(--shrine-border);
+    border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .hint-box { font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+  .hint-box strong { color: var(--ink-1); }
+
+  .char-chip-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .char-chip { font-size: 11px; padding: 3px 7px; border-radius: 4px; background: var(--shrine-panel); border: 1px solid var(--shrine-border); color: var(--ink-3); }
+  .char-chip.current { background: var(--slate-2p-soft); border-color: var(--slate-2p); color: #c2ddf9; font-weight: 600; }
+
+  details { border: 1px solid var(--shrine-border); border-radius: 6px; background: var(--shrine-inset); }
+  summary { padding: 8px 11px; font-size: 12px; color: var(--ink-2); cursor: pointer; user-select: none; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+  summary::-webkit-details-marker { display: none; }
+  .details-body { padding: 8px 10px 10px; border-top: 1px solid var(--shrine-border); display: flex; flex-direction: column; gap: 8px; }
+
+  .log-panel { background: var(--shrine-panel); border: 1px solid var(--shrine-border); border-radius: 10px; padding: 12px 16px; }
+  .log-list {
+    margin-top: 8px; background: var(--shrine-inset); border: 1px solid var(--shrine-border);
+    border-radius: 6px; padding: 8px 10px; max-height: 150px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 3px; font-size: 12px;
+  }
+  .log-row { display: flex; gap: 8px; color: var(--ink-2); }
+  .log-ts { color: var(--ink-4); flex-shrink: 0; }
+  .log-row.ok .log-msg { color: #7cd5aa; }
+  .log-row.warn .log-msg { color: #ecd097; }
+  .log-row.err .log-msg { color: #f4867c; }
+
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; padding: 9px 14px; border-radius: 6px;
+    background: var(--shrine-elevated); border: 1px solid var(--shrine-border-strong);
+    color: var(--ink-1); font-size: 13px; opacity: 0; transform: translateY(8px);
+    pointer-events: none; transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); z-index: 99;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- Topbar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="shrine-seal">则</div>
+      <div>
+        <div class="brand-title">非想天则 Soku AI 控制台</div>
+        <div class="brand-sub">自动识别联机 1P主机 / 2P客机 · 免重启热切模型 · 换人自动跟随 20 角色神 AI</div>
+      </div>
+    </div>
+    <div class="conn-strip">
+      <div class="status-pill">
+        <span class="dot" id="connDot"></span>
+        <span id="connText">正在连接本地控制台...</span>
+      </div>
+      <button class="btn-ghost" id="btnReattach" type="button" title="立刻用 Win32 扫描并重新附着 th123.exe">重连进程</button>
+      <button class="btn-ghost" id="btnFocusGame" type="button" style="display:none;">切回游戏前台</button>
+      <button class="btn-primary" id="btnLaunchGame" type="button">启动游戏 (60FPS)</button>
+    </div>
+  </header>
+
+  <!-- Live Fight Stage HUD -->
+  <section class="stage-hud" aria-label="实时对战状态">
+    <div class="stage-fighters">
+      <div class="fighter-side p1">
+        <div class="fighter-head">
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+            <span class="fighter-tag tag-me" id="hudP1Tag">1P 我方AI</span>
+            <span class="fighter-name" id="hudP1Name">博丽灵梦 · 加载中...</span>
+          </div>
+          <span class="hp-val mono" id="hudP1Hp">10000</span>
+        </div>
+        <div class="hp-track"><div class="hp-fill me" id="hudP1Bar" style="width:100%"></div></div>
+      </div>
+
+      <div class="stage-center">
+        <div class="round-row">
+          <div class="orbs">
+            <span class="orb" id="orb1a"></span>
+            <span class="orb" id="orb1b"></span>
+          </div>
+          <span class="round-label mono" id="hudRound">STANDBY</span>
+          <div class="orbs">
+            <span class="orb" id="orb2a"></span>
+            <span class="orb" id="orb2b"></span>
+          </div>
+        </div>
+        <div class="frame-meta mono" id="hudFrame">未进战 · 按 F10 随时暂停/恢复</div>
+      </div>
+
+      <div class="fighter-side p2">
+        <div class="fighter-head">
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+            <span class="fighter-tag tag-opp" id="hudP2Tag">2P 对手</span>
+            <span class="fighter-name" id="hudP2Name">等待进入对战</span>
+          </div>
+          <span class="hp-val mono" id="hudP2Hp">10000</span>
+        </div>
+        <div class="hp-track"><div class="hp-fill opp" id="hudP2Bar" style="width:100%"></div></div>
+      </div>
+    </div>
+
+    <div class="warn-banner" id="inputWarnBox" style="display:none;align-items:center;justify-content:space-between;gap:10px;">
+      <span id="inputWarnText"></span>
+      <button type="button" class="btn-primary" id="btnQuickFixSide" style="display:none;min-height:28px;padding:3px 10px;font-size:12px;flex-shrink:0;">立刻切换站位</button>
+    </div>
+
+    <div class="telemetry-strip">
+      <div class="film-chain mono">
+        <span id="hudSideNote">自动站位</span>
+        <span class="arrow">▸</span>
+        <span id="hudMemOpp">读对手(2P): 未进战</span>
+        <span class="arrow">→</span>
+        <span id="hudFilmSlot">FiLM槽: #20 未知</span>
+      </div>
+      <div class="live-stats mono">
+        <span>通道 <strong id="hudInputMode">桥接</strong></span>
+        <span>执行器 <strong id="hudExecMode">本地闭环</strong></span>
+        <span>联机延迟 <strong id="hudDelay">--</strong></span>
+        <span>动作 <strong id="hudAction">WAIT</strong></span>
+        <span>推理 <strong id="hudInfer">0.00ms</strong></span>
+        <span>TCN <strong id="hudTcn">0f (丢0)</strong></span>
+        <span>执行率 <strong id="hudExec">--%</strong></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Two-Column Cockpit -->
+  <main class="cockpit">
+    <!-- Left Column: My AI (Supports BOTH 1P and 2P!) -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">我方灵梦 AI 控制（1P / 2P 通用）</div>
+          <div class="panel-sub">联机当 2P 客机时自动读取 1P 对手数据与角色 ID</div>
+        </div>
+        <div class="switch-wrap" id="wrapP1Toggle">
+          <span id="lblP1Toggle">AI 接管中</span>
+          <button type="button" class="switch-btn on" id="btnP1Toggle" aria-label="开关我方 AI 接管"></button>
+        </div>
+      </div>
+
+      <!-- Side & Input Channel Selector (THE NETPLAY 1P/2P SOLUTION!) -->
+      <div class="subbox">
+        <div>
+          <div class="section-label">我方 AI 站位（支持联机 1P 主机 & 2P 客机）</div>
+          <div class="side-pills" id="sidePrefGroup">
+            <button type="button" class="pill-btn active" data-side="auto">自动识别（联机推荐）</button>
+            <button type="button" class="pill-btn" data-side="p1">强制我方 = 1P</button>
+            <button type="button" class="pill-btn" data-side="p2">强制我方 = 2P</button>
+          </div>
+          <div class="hint-box" style="margin-top:6px;">
+            <strong>自动识别逻辑：</strong>联机开房主机 (<code>VS SERVER</code>) 自动控 <strong>1P</strong> 读 2P；进别人房当客机 (<code>VS CLIENT</code>) 自动控 <strong>2P</strong> 读 1P；联机观战 (<code>VS WATCH</code>) 自动静默待机；本地默认控 1P（也可点「强制 2P」让你自己手操 1P 打 AI）。
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="selInputPref">按键输入通道</label>
+          <select id="selInputPref">
+            <option value="auto">智能自动（本地走桥接 · 联机走前台键盘）</option>
+            <option value="keyboard">强制前台键盘 SendInput（联机/回滚通用）</option>
+            <option value="bridge">强制后台桥接 SokuDataBridge（仅本地）</option>
+          </select>
+        </div>
+
+        <!-- 1-Click Manual Opponent Character Picker (Solves online memory ID mismatch!) -->
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+            <div class="section-label" style="margin-bottom:0;">告诉 AI 对手是谁（联机推荐直接点选，实时秒切）</div>
+            <span class="mono" id="oppPickedBadge" style="font-size:11px;color:var(--soku-gold);">当前: 自动</span>
+          </div>
+          <div class="opp-quick-grid" id="oppQuickGrid">
+            <button type="button" class="opp-btn active" data-opp="auto">自动读内存</button>
+            <button type="button" class="opp-btn trained" data-opp="unknown">#20 通用槽</button>
+            <button type="button" class="opp-btn trained" data-opp="0">★ #0 灵梦</button>
+            <button type="button" class="opp-btn trained" data-opp="1">★ #1 魔理沙</button>
+            <button type="button" class="opp-btn trained" data-opp="2">★ #2 咲夜</button>
+            <button type="button" class="opp-btn trained" data-opp="5">★ #5 妖梦</button>
+            <button type="button" class="opp-btn trained" data-opp="6">★ #6 蕾米</button>
+          </div>
+          <details style="margin-top:6px;">
+            <summary>
+              <span>展开其余 15 位全角色一键指定（未专训角色自动走 #20 通用槽）</span>
+              <span style="color:var(--ink-3);font-size:11px;">03–19</span>
+            </summary>
+            <div class="details-body">
+              <div class="opp-quick-grid" id="oppOtherGrid"></div>
+            </div>
+          </details>
+          <label class="chk-row" style="margin-top:7px;">
+            <input type="checkbox" id="chkNetplaySafe" checked />
+            <span>联机防误读保护：联机时若未手动点选对手，自动使用 #20 通用槽（忽略联机内存对手ID）</span>
+          </label>
+          <label class="chk-row" style="margin-top:5px;">
+            <input type="checkbox" id="chkNetplayOpenLoop" checked />
+            <span>联机高延迟前馈加速 (Open-Loop)：免等每段回执，解决 3–6f 延迟下搓招超窗 / 冲刺失败 / 假死（仅联机键盘模式生效）</span>
+          </label>
+        </div>
+
+        <details id="detKeys">
+          <summary>
+            <span>联机键盘键位配置（仅联机 / 前台键盘模式生效）</span>
+            <span class="mono" id="keySummary" style="color:var(--ink-3);">方向+ZXCA</span>
+          </summary>
+          <div class="details-body">
+            <div class="hint-box">
+              联机时 <code>SokuDataBridge</code> 原版屏蔽后台注入，因此自动走硬件扫描码 <code>SendInput</code>（完美兼容 <code>giuroll</code> 回滚且失焦自动松键）。请确保下方键位与你游戏里本机机签一致，或直接点按钮从游戏内存自动读取：
+            </div>
+            <div class="key-grid">
+              <div class="field"><label>上 UP</label><input type="text" id="k_up" class="mono" value="UP" /></div>
+              <div class="field"><label>下 DOWN</label><input type="text" id="k_down" class="mono" value="DOWN" /></div>
+              <div class="field"><label>左 LEFT</label><input type="text" id="k_left" class="mono" value="LEFT" /></div>
+              <div class="field"><label>右 RIGHT</label><input type="text" id="k_right" class="mono" value="RIGHT" /></div>
+              <div class="field"><label>A 键</label><input type="text" id="k_a" class="mono" value="Z" /></div>
+              <div class="field"><label>B 键</label><input type="text" id="k_b" class="mono" value="X" /></div>
+              <div class="field"><label>C 键</label><input type="text" id="k_c" class="mono" value="C" /></div>
+              <div class="field"><label>D (飞/冲)</label><input type="text" id="k_d" class="mono" value="A" /></div>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;">
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn-ghost" id="btnReadKeys1">从游戏 1P 机签读取键位</button>
+                <button type="button" class="btn-ghost" id="btnReadKeys2">从游戏 2P 机签读取</button>
+              </div>
+              <button type="button" class="btn-primary" id="btnSaveKeys">保存键位</button>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div>
+        <div class="section-label">主力版本模型（点击一键 10ms 热切换，免关游戏）</div>
+        <div class="model-grid" id="p1CuratedList"></div>
+      </div>
+
+      <details>
+        <summary>
+          <span>更多训练检查点 / 高级采样与 ID 映射</span>
+          <span class="mono" id="extraModelCount" style="color:var(--ink-3);">0 个</span>
+        </summary>
+        <div class="details-body">
+          <div style="display:flex;gap:8px;">
+            <select id="selExtraModel"></select>
+            <button type="button" id="btnLoadExtra">载入</button>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <input type="text" id="inpCustomPath" placeholder="粘贴任意 .pt 完整路径，例如 <REPO_ROOT>\...\ckpt_u40.pt" />
+            <button type="button" id="btnLoadCustom">热加载</button>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="selP1Selection">采样模式</label>
+              <select id="selP1Selection">
+                <option value="greedy">Greedy · 最强确定性（推荐）</option>
+                <option value="sample">Sample · 概率采样（招式更多变）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="inpP1Temp">采样温度 Temperature</label>
+              <input type="number" id="inpP1Temp" min="0.1" max="2.5" step="0.1" value="1.0" />
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:flex-end;">
+            <div class="field" style="flex:1;">
+              <label for="inpCharMap">高级对手 ID 映射表（留空直通）</label>
+              <input type="text" id="inpCharMap" placeholder="例: 6:20 或 1:1,5:5" />
+            </div>
+            <button type="button" id="btnApplyP1Cfg">应用</button>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- Right Column: Local Opponent 2P Hot-Swap (Master Toggle, DEFAULT OFF!) -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">本地 2P 神 AI / 陪练调度</div>
+          <div class="panel-sub">默认关闭不加载（确保进联机大厅零干扰），需要看 AI 打神 AI 时再打开</div>
+        </div>
+        <div class="switch-wrap" id="wrapP2Toggle">
+          <span id="lblP2Toggle">已关闭(纯净)</span>
+          <button type="button" class="switch-btn" id="btnP2Toggle" aria-label="总开关：本地 2P 神 AI / 陪练"></button>
+        </div>
+      </div>
+
+      <div class="info-banner" id="netplayInfoBox"></div>
+      <div class="warn-banner" id="p2WarnBox"></div>
+
+      <div class="subbox" id="boxP2Off">
+        <div class="hint-box">
+          <strong>2P 神 AI 当前已完全关闭（默认纯净模式）：</strong><br />
+          · 未加载任何 <code>th123_ai</code> 进程，也未占用 2P 控制通道。<br />
+          · <strong>进 SokuLobbies 联机大厅</strong>、<strong>VS COM</strong>、或 <strong>你手操 2P/1P 亲测 AI</strong> 时请保持关闭。<br />
+          · 想在本地 <strong>VS PLAYER</strong> 观看我方 AI 挑战 20 角色满血超反应神 AI 或镜像内战时，点右上角开关开启即可（免关游戏即时挂载）。
+        </div>
+      </div>
+
+      <div id="p2EnabledArea" style="display:none;flex-direction:column;gap:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div class="section-label" style="margin-bottom:0;">选择本地 2P 陪练模式（随时热切换）</div>
+          <button type="button" class="btn-ghost" id="btnRestartP2" title="重挂当前 2P 神 AI" style="min-height:28px;padding:3px 9px;font-size:12px;">重挂 2P</button>
+        </div>
+        <div class="seg-grid" id="p2ModeGrid" style="grid-template-columns:repeat(3,1fr);">
+          <button type="button" class="seg-btn active" data-mode="godai_auto">
+            <span class="seg-t">自动 20 角色神 AI</span>
+            <span class="seg-d">2P 选谁自动挂谁</span>
+          </button>
+          <button type="button" class="seg-btn" data-mode="godai_manual">
+            <span class="seg-t">指定神 AI 变体</span>
+            <span class="seg-d">EX1 / EX2 / 厨远A</span>
+          </button>
+          <button type="button" class="seg-btn" data-mode="neural">
+            <span class="seg-t">2P 神经网络镜像</span>
+            <span class="seg-d">v3 vs v2 / 防守灵梦</span>
+          </button>
+        </div>
+
+        <div class="subbox" id="boxGodaiAuto">
+          <div class="hint-box">
+            <strong>换对手零重启用法：</strong>在本地 <strong>VS PLAYER</strong> 退回选人界面，2P 随便换任意角色开战，控制台会在开局 0.15 秒内自动挂载对应角色的满血超反应神 AI，并同步切换 1P 的 FiLM 对策。
+          </div>
+          <div class="field">
+            <label for="selReimuVariant">灵梦 (00) 自动匹配优先版本</label>
+            <select id="selReimuVariant"></select>
+          </div>
+          <div>
+            <div class="section-label">已解锁满血超反应 20 角色库（当前对手高亮）</div>
+            <div class="char-chip-row" id="charChipRow"></div>
+          </div>
+        </div>
+
+        <div class="subbox" id="boxGodaiManual" style="display:none;">
+          <div class="field">
+            <label for="selManualScript">选择 2P 神 AI 脚本（共 27 个满血脚本）</label>
+            <select id="selManualScript"></select>
+          </div>
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="button" class="btn-primary" id="btnApplyManualScript">立刻热挂载该脚本</button>
+          </div>
+        </div>
+
+        <div class="subbox" id="boxNeural" style="display:none;">
+          <div class="hint-box">
+            <strong>AI vs AI 灵梦镜像内战：</strong>1P 与 2P 均选 <strong>博丽灵梦 (#0)</strong>，即可实时观看任意两个版本 60FPS 真打。
+          </div>
+          <div class="field">
+            <label for="selP2Model">2P 神经网络模型</label>
+            <select id="selP2Model"></select>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="selP2Selection">2P 采样模式</label>
+              <select id="selP2Selection">
+                <option value="greedy">Greedy（确定性）</option>
+                <option value="sample">Sample（随机探索）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="inpP2Temp">2P 温度</label>
+              <input type="number" id="inpP2Temp" min="0.1" max="2.5" step="0.1" value="1.0" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="button" class="btn-primary" id="btnApplyP2Neural">热载入 2P 模型</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Live Event Log -->
+  <section class="log-panel">
+    <div class="panel-head">
+      <div class="panel-title" style="font-size:13px;">实时切换与对局事件日志</div>
+      <div class="panel-sub mono" id="activeP2Desc">对手: 待机</div>
+    </div>
+    <div class="log-list mono" id="logList"></div>
+  </section>
+
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let catalog = null;
+let lastState = null;
+let toastTimer = null;
+
+function showToast(msg) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
+}
+
+async function apiPost(url, payload = {}) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+
+function renderCatalog() {
+  if (!catalog) return;
+  const list = $("p1CuratedList");
+  list.innerHTML = "";
+  const curated = catalog.models.filter((m) => m.curated && m.side_hint !== "p2");
+  const extras = catalog.models.filter((m) => !m.curated || m.side_hint === "p2");
+
+  for (const m of curated) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "model-card";
+    btn.dataset.path = m.path;
+    const isFilm = m.badge.includes("FiLM");
+    btn.innerHTML = `
+      <div class="model-main">
+        <div class="model-name-row">
+          <span class="model-name">${m.name}</span>
+          <span class="badge ${isFilm ? "film" : ""}">${m.badge}</span>
+        </div>
+        <div class="model-desc">${m.desc}</div>
+      </div>
+      <span class="model-state">点击载入</span>
+    `;
+    btn.addEventListener("click", () => loadMyModel(m.path, m.name));
+    list.appendChild(btn);
+  }
+
+  $("extraModelCount").textContent = `${extras.length} 个`;
+  const selExtra = $("selExtraModel");
+  selExtra.innerHTML = "";
+  for (const m of extras) {
+    const opt = document.createElement("option");
+    opt.value = m.path;
+    opt.textContent = `[${m.badge}] ${m.name} (${m.mtime})`;
+    selExtra.appendChild(opt);
+  }
+
+  const selP2M = $("selP2Model");
+  selP2M.innerHTML = "";
+  for (const m of catalog.models) {
+    const opt = document.createElement("option");
+    opt.value = m.path;
+    opt.textContent = `[${m.badge}] ${m.name}`;
+    selP2M.appendChild(opt);
+  }
+
+  // Populate other 15 clickable character buttons (03..19 excluding 5,6)
+  const otherGrid = $("oppOtherGrid");
+  otherGrid.innerHTML = "";
+  const trainedQuick = new Set([0, 1, 2, 5, 6]);
+  for (const c of catalog.chars) {
+    if (c.id <= 19 && !trainedQuick.has(c.id)) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "opp-btn";
+      b.dataset.opp = String(c.id);
+      b.textContent = `#${String(c.id).padStart(2, "0")} ${c.zh}`;
+      b.addEventListener("click", () => setManualOpp(String(c.id), c.label));
+      otherGrid.appendChild(b);
+    }
+  }
+
+  const selReimu = $("selReimuVariant");
+  selReimu.innerHTML = "";
+  for (const s of (catalog.scripts.by_char["0"] || [])) {
+    const opt = document.createElement("option");
+    opt.value = s.script;
+    opt.textContent = s.filename + (s.is_default ? "（默认超暴力）" : "");
+    selReimu.appendChild(opt);
+  }
+
+  const selMan = $("selManualScript");
+  selMan.innerHTML = "";
+  for (const s of catalog.scripts.all) {
+    const opt = document.createElement("option");
+    opt.value = s.script;
+    opt.textContent = `#${String(s.char_id).padStart(2, "0")} ${s.char_name} · ${s.filename}`;
+    selMan.appendChild(opt);
+  }
+
+  const chips = $("charChipRow");
+  chips.innerHTML = "";
+  for (const c of catalog.chars) {
+    if (c.id > 19) continue;
+    const sp = document.createElement("span");
+    sp.className = "char-chip";
+    sp.dataset.cid = String(c.id);
+    sp.textContent = `${String(c.id).padStart(2, "0")} ${c.zh}`;
+    chips.appendChild(sp);
+  }
+}
+
+async function loadMyModel(path, label) {
+  try {
+    showToast(`正在热加载模型: ${label || path}...`);
+    const r = await apiPost("/api/p1/model", { path });
+    showToast(`已热切换我方模型 → ${r.filename} (${r.load_ms}ms)`);
+    pollState();
+  } catch (e) {
+    showToast("加载失败: " + e.message);
+  }
+}
+
+function showP2Subbox(enabled, mode) {
+  $("boxP2Off").style.display = enabled ? "none" : "flex";
+  $("p2EnabledArea").style.display = enabled ? "flex" : "none";
+  $("btnP2Toggle").classList.toggle("on", !!enabled);
+  $("lblP2Toggle").textContent = enabled ? "已开启加载" : "已关闭(纯净)";
+  $("boxGodaiAuto").style.display = mode === "godai_auto" ? "flex" : "none";
+  $("boxGodaiManual").style.display = mode === "godai_manual" ? "flex" : "none";
+  $("boxNeural").style.display = mode === "neural" ? "flex" : "none";
+  for (const b of document.querySelectorAll("#p2ModeGrid .seg-btn")) {
+    b.classList.toggle("active", b.dataset.mode === mode);
+  }
+}
+
+function applyState(st) {
+  lastState = st;
+  const t = st.telemetry;
+  const isP2Me = (t.effective_side === 1);
+
+  const dot = $("connDot");
+  dot.className = "dot " + (!t.game_connected ? "warn" : (t.f10_paused ? "warn" : (t.in_battle ? "live" : "ok")));
+  $("connText").textContent = t.bridge_status;
+  $("btnLaunchGame").textContent = t.game_connected ? `游戏已运行 (PID ${t.game_pid})` : "启动游戏 (60FPS)";
+  $("btnFocusGame").style.display = (t.game_connected && t.effective_input === "keyboard") ? "inline-flex" : "none";
+
+  // Dynamic Stage HUD highlighting whichever side is ME vs OPPONENT!
+  const myModelName = st.p1.model ? st.p1.model.filename : "未加载";
+  $("hudP1Tag").textContent = isP2Me ? "1P 对手" : "1P 我方AI";
+  $("hudP1Tag").className = "fighter-tag " + (isP2Me ? "tag-opp" : "tag-me");
+  $("hudP1Bar").className = "hp-fill " + (isP2Me ? "opp" : "me");
+
+  $("hudP2Tag").textContent = isP2Me ? "2P 我方AI" : "2P 对手";
+  $("hudP2Tag").className = "fighter-tag " + (isP2Me ? "tag-me" : "tag-opp");
+  $("hudP2Bar").className = "hp-fill " + (isP2Me ? "me" : "opp");
+
+  $("hudP1Name").textContent = isP2Me
+    ? (t.in_battle ? `${t.p1_char_label} · ${t.is_netplay ? "联机1P主机" : "1P手操"}` : "1P 对手")
+    : `${t.in_battle ? t.p1_char_label : "博丽灵梦"} · ${myModelName}`;
+  $("hudP2Name").textContent = isP2Me
+    ? `${t.in_battle ? t.p2_char_label : "博丽灵梦"} · ${myModelName}`
+    : (t.in_battle ? `${t.p2_char_label} · ${t.p2_active_desc}` : t.p2_active_desc);
+
+  const p1Hp = Math.max(0, Math.min(10000, t.p1_hp || 0));
+  const p2Hp = Math.max(0, Math.min(10000, t.p2_hp || 0));
+  $("hudP1Hp").textContent = t.in_battle ? String(p1Hp) : "10000";
+  $("hudP2Hp").textContent = t.in_battle ? String(p2Hp) : "10000";
+  $("hudP1Bar").style.width = (t.in_battle ? (p1Hp / 100) : 100) + "%";
+  $("hudP2Bar").style.width = (t.in_battle ? (p2Hp / 100) : 100) + "%";
+
+  const p1Cls = isP2Me ? " won-opp" : " won-me";
+  const p2Cls = isP2Me ? " won-me" : " won-opp";
+  $("orb1a").className = "orb" + (t.p1_score >= 1 ? p1Cls : "");
+  $("orb1b").className = "orb" + (t.p1_score >= 2 ? p1Cls : "");
+  $("orb2a").className = "orb" + (t.p2_score >= 1 ? p2Cls : "");
+  $("orb2b").className = "orb" + (t.p2_score >= 2 ? p2Cls : "");
+
+  $("hudRound").textContent = t.in_battle ? `ROUND ${t.round}` : (t.game_connected ? (t.battle_mode_name || "MENU") : "OFFLINE");
+  $("hudFrame").textContent = t.in_battle ? `${t.battle_mode_name} · F ${t.frame}` : "进战自动识别 1P/2P 并接管 · F10暂停";
+
+  // Telemetry strip
+  $("hudSideNote").textContent = t.effective_side === 1 ? "我方=2P" : (t.effective_side === 0 ? "我方=1P" : "观战待机");
+  $("hudMemOpp").textContent = t.film_source_note || `读${t.opp_side_label || "2P"}内存: ${t.in_battle ? t.opp_mem_char_label : "未进战"}`;
+  $("hudFilmSlot").textContent = `生效FiLM: ${t.film_input_label}`;
+  $("hudInputMode").textContent = t.effective_input === "keyboard" ? (t.game_focused ? "前台键盘✓" : "键盘(等待切回游戏)") : "后台桥接";
+  $("hudExecMode").textContent = t.open_loop_active ? "联机前馈✓" : "本地闭环";
+  $("hudDelay").textContent = (t.est_delay_frames !== null && t.est_delay_frames !== undefined)
+    ? `≈${Number(t.est_delay_frames).toFixed(1)}f (${t.est_delay_samples || 0}次)`
+    : (t.effective_input === "keyboard" ? "测算中..." : "0f (本地)");
+  $("hudAction").textContent = t.my_action || "WAIT";
+  $("hudInfer").textContent = `${Number(t.my_infer_ms || 0).toFixed(2)}ms`;
+  $("hudTcn").textContent = `${t.tcn_ring_len || 0}f (丢${t.frame_gaps || 0})`;
+  $("hudExec").textContent = t.my_exec_tot > 0
+    ? `${((100 * t.my_exec_ok) / t.my_exec_tot).toFixed(1)}% (${t.my_exec_ok}/${t.my_exec_tot})`
+    : "本局 0/0";
+
+  // Input focus / wrong-side warning banner (with 1-click quick side-fix button!)
+  const iw = $("inputWarnBox");
+  const btnFixSide = $("btnQuickFixSide");
+  if (t.input_warning) {
+    $("inputWarnText").textContent = t.input_warning;
+    if (t.wrong_side_hint === 0 || t.wrong_side_hint === 1) {
+      btnFixSide.style.display = "inline-flex";
+      btnFixSide.dataset.targetSide = t.wrong_side_hint === 1 ? "p2" : "p1";
+      btnFixSide.textContent = t.wrong_side_hint === 1 ? "立刻切到 2P" : "立刻切到 1P";
+    } else {
+      btnFixSide.style.display = "none";
+    }
+    iw.style.display = "flex";
+  } else {
+    iw.style.display = "none";
+    btnFixSide.style.display = "none";
+  }
+
+  // Side pref pills
+  for (const b of document.querySelectorAll("#sidePrefGroup .pill-btn")) {
+    b.classList.toggle("active", b.dataset.side === st.p1.side_pref);
+  }
+  if (document.activeElement !== $("selInputPref")) $("selInputPref").value = st.p1.input_pref;
+
+  // Key bindings sync
+  const kb = st.p1.key_bindings || {};
+  const pfTag = st.p1.synced_profile_name ? `[${st.p1.synced_profile_name}] ` : "";
+  $("keySummary").textContent = `${pfTag}${kb.up || "UP"}/${kb.down || "DOWN"}/${kb.left || "LEFT"}/${kb.right || "RIGHT"} · A=${kb.a || "Z"} B=${kb.b || "X"} C=${kb.c || "C"} D=${kb.d || "A"}`;
+  for (const k of ["up", "down", "left", "right", "a", "b", "c", "d"]) {
+    const inp = $("k_" + k);
+    if (inp && document.activeElement !== inp && kb[k]) inp.value = kb[k];
+  }
+
+  // My AI toggle & active model card
+  $("btnP1Toggle").classList.toggle("on", !!st.p1.enabled && !t.f10_paused);
+  $("lblP1Toggle").textContent = t.f10_paused ? "F10 已暂停" : (st.p1.enabled ? "AI 接管中" : "已暂停接管");
+  const curPath = st.p1.model ? st.p1.model.path.toLowerCase() : "";
+  for (const card of document.querySelectorAll("#p1CuratedList .model-card")) {
+    const active = card.dataset.path.toLowerCase() === curPath;
+    card.classList.toggle("active", active);
+    card.querySelector(".model-state").textContent = active ? "● 当前生效" : "点击热切换";
+  }
+
+  if (document.activeElement !== $("selP1Selection")) $("selP1Selection").value = st.p1.selection;
+  if (document.activeElement !== $("inpP1Temp")) $("inpP1Temp").value = st.p1.temperature;
+  if (document.activeElement !== $("inpCharMap")) $("inpCharMap").value = st.p1.char_map || "";
+  $("chkNetplaySafe").checked = !!st.p1.netplay_safe_unknown;
+  $("chkNetplayOpenLoop").checked = !!st.p1.netplay_open_loop;
+
+  // Highlight active manual/auto opponent button
+  const curOv = String(st.p1.opp_char_override || "auto").toLowerCase();
+  let ovText = curOv === "auto" ? "自动读内存" : (curOv === "unknown" || curOv === "20" ? "#20 通用槽" : `#${curOv}`);
+  for (const b of document.querySelectorAll("#oppQuickGrid .opp-btn, #oppOtherGrid .opp-btn")) {
+    const match = (b.dataset.opp === curOv) || (curOv === "20" && b.dataset.opp === "unknown");
+    b.classList.toggle("active", match);
+    if (match) ovText = b.textContent;
+  }
+  $("oppPickedBadge").textContent = `当前: ${ovText}`;
+
+  // Right panel status for netplay or forced 2P
+  const netInfo = $("netplayInfoBox");
+  if (t.is_netplay) {
+    netInfo.textContent = `当前处于联机模式 (${t.battle_mode_name})：本地 2P 神 AI 已自动停用，只由我方 AI 接管本机角色（${isP2Me ? "2P 客机，正读取 1P 对手数据" : "1P 主机，正读取 2P 对手数据"}）。`;
+    netInfo.style.display = "block";
+  } else if (isP2Me) {
+    netInfo.textContent = "当前处于「我方=2P」模式：我方 AI 正接管 2P（读取 1P 对手数据），本地 1P 键盘已完全释放给你手操。";
+    netInfo.style.display = "block";
+  } else {
+    netInfo.style.display = "none";
+  }
+
+  showP2Subbox(!!st.p2.enabled, st.p2.mode);
+  if (document.activeElement !== $("selManualScript")) $("selManualScript").value = st.p2.manual_script;
+  if (document.activeElement !== $("selReimuVariant") && st.p2.preferred_scripts && st.p2.preferred_scripts["0"]) {
+    $("selReimuVariant").value = st.p2.preferred_scripts["0"];
+  }
+  if (st.p2.model && document.activeElement !== $("selP2Model")) $("selP2Model").value = st.p2.model.path;
+  if (document.activeElement !== $("selP2Selection")) $("selP2Selection").value = st.p2.selection;
+  if (document.activeElement !== $("inpP2Temp")) $("inpP2Temp").value = st.p2.temperature;
+
+  const oppCid = isP2Me ? t.p1_char_id : t.p2_char_id;
+  for (const ch of document.querySelectorAll("#charChipRow .char-chip")) {
+    ch.classList.toggle("current", t.in_battle && String(oppCid) === ch.dataset.cid);
+  }
+
+  const warnEl = $("p2WarnBox");
+  if (t.p2_warning) { warnEl.textContent = t.p2_warning; warnEl.style.display = "block"; }
+  else { warnEl.style.display = "none"; }
+
+  $("activeP2Desc").textContent = `对手: ${t.p2_active_desc}`;
+
+  const logEl = $("logList");
+  logEl.innerHTML = "";
+  for (const ev of st.events || []) {
+    const row = document.createElement("div");
+    row.className = "log-row " + (ev.level || "info");
+    row.innerHTML = `<span class="log-ts">${ev.ts}</span><span class="log-msg"></span>`;
+    row.querySelector(".log-msg").textContent = ev.msg;
+    logEl.appendChild(row);
+  }
+}
+
+async function pollState() {
+  try {
+    const res = await fetch("/api/state");
+    applyState(await res.json());
+  } catch (e) {
+    $("connDot").className = "dot";
+    $("connText").textContent = "与本地控制台服务断开（请确认后台窗口未关闭）";
+  }
+}
+
+async function init() {
+  catalog = await (await fetch("/api/catalog")).json();
+  renderCatalog();
+  await pollState();
+  setInterval(pollState, 350);
+}
+
+// Event bindings
+$("btnLaunchGame").addEventListener("click", async () => {
+  try { showToast((await apiPost("/api/game/launch")).msg); pollState(); }
+  catch (e) { showToast("启动游戏失败: " + e.message); }
+});
+
+$("btnReattach").addEventListener("click", async () => {
+  try {
+    const r = await apiPost("/api/game/attach", { pid: 0 });
+    const n = (r.processes || []).length;
+    showToast(n > 0 ? `扫描到 ${n} 个 th123.exe，正在重新附着！` : "当前未检测到运行中的 th123.exe");
+    pollState();
+  } catch (e) { showToast("重连失败: " + e.message); }
+});
+
+$("btnFocusGame").addEventListener("click", async () => {
+  try { await apiPost("/api/game/focus"); showToast("已切回游戏窗口前台！"); }
+  catch (e) { showToast("切换失败: " + e.message); }
+});
+
+$("btnQuickFixSide").addEventListener("click", async () => {
+  const tgt = $("btnQuickFixSide").dataset.targetSide || "auto";
+  try {
+    await apiPost("/api/p1/config", { side_pref: tgt });
+    showToast(`已立刻切换我方站位 → ${tgt.toUpperCase()}！`);
+    pollState();
+  } catch (e) { showToast("切换失败: " + e.message); }
+});
+
+$("wrapP1Toggle").addEventListener("click", async () => {
+  if (!lastState) return;
+  try {
+    const next = !(lastState.p1.enabled && !lastState.telemetry.f10_paused);
+    await apiPost("/api/p1/config", { my_enabled: next, f10_paused: false });
+    showToast(next ? "已恢复我方 AI 接管" : "已暂停我方 AI 接管（按键已释放）");
+    pollState();
+  } catch (e) { showToast("操作失败: " + e.message); }
+});
+
+for (const btn of document.querySelectorAll("#sidePrefGroup .pill-btn")) {
+  btn.addEventListener("click", async () => {
+    try {
+      await apiPost("/api/p1/config", { side_pref: btn.dataset.side });
+      showToast("已切换我方站位模式！");
+      pollState();
+    } catch (e) { showToast("切换失败: " + e.message); }
+  });
+}
+
+$("selInputPref").addEventListener("change", async () => {
+  try {
+    await apiPost("/api/p1/config", { input_pref: $("selInputPref").value });
+    showToast("输入通道已切换！");
+    pollState();
+  } catch (e) { showToast("切换失败: " + e.message); }
+});
+
+async function setManualOpp(val, label) {
+  try {
+    await apiPost("/api/p1/config", { opp_char_override: val });
+    showToast(`已告诉 AI 对手策略 → ${label}`);
+    pollState();
+  } catch (e) { showToast("设置失败: " + e.message); }
+}
+
+for (const btn of document.querySelectorAll("#oppQuickGrid .opp-btn")) {
+  btn.addEventListener("click", () => setManualOpp(btn.dataset.opp, btn.textContent));
+}
+
+$("chkNetplaySafe").addEventListener("change", async () => {
+  try {
+    const on = $("chkNetplaySafe").checked;
+    await apiPost("/api/p1/config", { netplay_safe_unknown: on });
+    showToast(on ? "已开启联机防误读保护（未选人自动走通用槽#20）" : "已关闭联机保护（将信任联机内存对手ID）");
+    pollState();
+  } catch (e) { showToast("设置失败: " + e.message); }
+});
+
+$("chkNetplayOpenLoop").addEventListener("change", async () => {
+  try {
+    const on = $("chkNetplayOpenLoop").checked;
+    await apiPost("/api/p1/config", { netplay_open_loop: on });
+    showToast(on ? "已开启联机高延迟前馈加速 (Open-Loop)" : "已切回原版闭环等待模式 (Buffered)");
+    pollState();
+  } catch (e) { showToast("设置失败: " + e.message); }
+});
+
+$("btnSaveKeys").addEventListener("click", async () => {
+  const kb = {};
+  for (const k of ["up", "down", "left", "right", "a", "b", "c", "d"]) kb[k] = $("k_" + k).value.trim();
+  try {
+    await apiPost("/api/p1/config", { key_bindings: kb });
+    showToast("联机键盘键位已保存并实时生效！");
+    pollState();
+  } catch (e) { showToast("键位无效: " + e.message); }
+});
+
+$("btnReadKeys1").addEventListener("click", async () => {
+  try {
+    await apiPost("/api/p1/read_keys", { profile_slot: 0 });
+    showToast("已自动读取游戏 1P 机签键盘键位！");
+    pollState();
+  } catch (e) { showToast("读取失败: " + e.message); }
+});
+
+$("btnReadKeys2").addEventListener("click", async () => {
+  try {
+    await apiPost("/api/p1/read_keys", { profile_slot: 1 });
+    showToast("已自动读取游戏 2P 机签键盘键位！");
+    pollState();
+  } catch (e) { showToast("读取失败: " + e.message); }
+});
+
+$("btnLoadExtra").addEventListener("click", () => { const p = $("selExtraModel").value; if (p) loadMyModel(p); });
+$("btnLoadCustom").addEventListener("click", () => {
+  const p = $("inpCustomPath").value.trim();
+  if (!p) { showToast("请先输入 .pt 路径"); return; }
+  loadMyModel(p);
+});
+
+$("btnApplyP1Cfg").addEventListener("click", async () => {
+  try {
+    await apiPost("/api/p1/config", {
+      selection: $("selP1Selection").value,
+      temperature: parseFloat($("inpP1Temp").value) || 1.0,
+      char_map: $("inpCharMap").value.trim(),
+    });
+    showToast("高级采样/映射参数已生效！");
+    pollState();
+  } catch (e) { showToast("参数错误: " + e.message); }
+});
+
+$("wrapP2Toggle").addEventListener("click", async () => {
+  if (!lastState) return;
+  try {
+    const next = !lastState.p2.enabled;
+    await apiPost("/api/p2/config", { p2_enabled: next });
+    showToast(next ? "已开启本地 2P 神 AI / 陪练加载" : "已关闭本地 2P 神 AI（已释放全部 2P 进程，可自由进大厅）");
+    pollState();
+  } catch (e) { showToast("切换失败: " + e.message); }
+});
+
+for (const btn of document.querySelectorAll("#p2ModeGrid .seg-btn")) {
+  btn.addEventListener("click", async () => {
+    showP2Subbox(true, btn.dataset.mode);
+    try {
+      await apiPost("/api/p2/config", { p2_enabled: true, p2_mode: btn.dataset.mode });
+      showToast("本地 2P 陪练模式已切换！");
+      pollState();
+    } catch (e) { showToast("切换失败: " + e.message); }
+  });
+}
+
+$("selReimuVariant").addEventListener("change", async () => {
+  try {
+    await apiPost("/api/p2/config", { p2_char_script: { "0": $("selReimuVariant").value } });
+    showToast("已更新灵梦自动匹配脚本！");
+    pollState();
+  } catch (e) { showToast("更新失败: " + e.message); }
+});
+
+$("btnApplyManualScript").addEventListener("click", async () => {
+  try {
+    await apiPost("/api/p2/config", { p2_mode: "godai_manual", p2_manual_script: $("selManualScript").value });
+    showToast("已热挂载指定神 AI 脚本！");
+    pollState();
+  } catch (e) { showToast("挂载失败: " + e.message); }
+});
+
+$("btnApplyP2Neural").addEventListener("click", async () => {
+  try {
+    showToast("正在热载入 2P 神经网络模型...");
+    await apiPost("/api/p2/config", {
+      p2_mode: "neural",
+      p2_model_path: $("selP2Model").value,
+      p2_selection: $("selP2Selection").value,
+      p2_temperature: parseFloat($("inpP2Temp").value) || 1.0,
+    });
+    showToast("2P 神经网络模型已生效！");
+    pollState();
+  } catch (e) { showToast("载入失败: " + e.message); }
+});
+
+$("btnRestartP2").addEventListener("click", async () => {
+  try { await apiPost("/api/p2/restart"); showToast("已请求重挂本地 2P 神 AI"); }
+  catch (e) { showToast("操作失败: " + e.message); }
+});
+
+init();
+</script>
+</body>
+</html>

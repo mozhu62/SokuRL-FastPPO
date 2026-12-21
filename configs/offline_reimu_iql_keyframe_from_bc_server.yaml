@@ -1,0 +1,57 @@
+# 独立实验：复用当前 BC 的原生动作标签、连续帧历史和冻结的全量 Graph 审计。
+data: /mnt/fastdata1/fxtzai/replay_cards_reimu_training_big_mirror
+split_file: /mnt/fastdata1/fxtzai/replay_cards_reimu_training_big_mirror/train_val_split.json
+normalization: configs/bc_baseline_normalization.json
+graph_audit: audit_full_final/status.json
+output: outputs/action_level/reimu_keyframe_iql_from_bc_v7
+initialize_bc: initialization/bc_best_31000.pt
+initialize_bc_sha256: 21f5d0d12dca4c2fcf24b85413517e0e6b7b5edbec5b6ceb2cdc6c00e2149f96
+label_schema: reimu_game_action_keyframes_v7
+history: 256
+seed: 42
+device: cuda:0
+cpu_threads: 8
+cache_gb: 40
+preload_replays: true
+loader_workers: 4
+loader_lookahead_batches: 4
+prefetch_batches: 2
+# 从原两万步完整状态继续到总计四万步，保留中间策略用于对照。
+steps: 40000
+batch_size: 16
+sequence_length: 32
+keyframe_weight: 32
+max_transition_frames: 256
+max_grad_norm: 10
+amp: true
+# 仅调整执行方式，保持 batch=16、历史长度、数据与 IQL 目标不变。
+execution:
+  reuse_value_history: true
+  fused_optimizer: true
+  foreach_targets: true
+  compile_features: true
+log_interval: 20
+save_interval: 1000
+validation_interval: 1000
+validation_batches: 20
+iql:
+  # 按真实游戏帧折扣；语义动作持续 d 帧时 bootstrap 系数为 gamma**d。
+  gamma: 0.999165
+  expectile: 0.7
+  advantage_beta: 1.0
+  max_weight: 100.0
+  target_tau: 0.005
+  actor_lr: 0.00001
+  critic_lr: 0.0003
+  value_lr: 0.0003
+  weight_decay: 0.0
+  actor_warmup_steps: 1000
+reward:
+  damage_dealt: 0.001
+  damage_taken: 0.001
+  wrong_block: 0.1
+  pressure: 1.0
+  far_distance_threshold: 300.0
+  far_distance_penalty: 0.0
+  win: 10.0
+  loss: 10.0
