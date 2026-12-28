@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>萃香对战</title>
+<style>
+:root {
+  --paper: #F6F7F8;
+  --soft: #ECEEF1;
+  --ink: #14171A;
+  --muted: #57606A;
+  --line: rgba(20, 23, 26, 0.11);
+  --accent: #C93B2B;
+  --ease: 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.6 "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+main { width: calc(100% - 48px); max-width: 680px; margin: clamp(32px, 11vh, 116px) auto 40px }
+h1 { font-size: 26px; line-height: 1.35; margin: 0; font-weight: 700 }
+header, .row, .feedback { display: flex; align-items: center; justify-content: space-between; gap: 14px }
+button, input, select {
+  color: inherit; font: inherit; font-variant-numeric: tabular-nums; border: 0; margin: 0;
+  padding: 0; min-width: 0; background: transparent;
+}
+button, select, summary, .segment label, .switch { cursor: pointer }
+button { transition: background-color var(--ease), color var(--ease) }
+:focus-visible, .segment input:focus-visible + span, .switch input:focus-visible + span {
+  outline: 2px solid var(--ink); outline-offset: 3px;
+}
+.link, summary, .hint, .feedback, .result, pre { font-size: 13.5px; color: var(--muted) }
+.link { padding: 8px 0; flex-shrink: 0 }
+.link:hover, summary:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px }
+nav { display: flex; gap: 36px; margin-top: 23px; border-bottom: 1px solid var(--line) }
+nav button { position: relative; color: var(--muted); height: 50px; white-space: nowrap }
+nav button:hover, nav button[aria-pressed=true] { color: var(--ink) }
+nav button[aria-pressed=true] { font-weight: 700 }
+nav button[aria-pressed=true]::after {
+  content: ""; position: absolute; inset: auto 0 -1px; height: 3px; background: var(--accent);
+}
+form { margin-top: 10px }
+fieldset { min-width: 0; margin: 0; border: 0; padding: 0 }
+.row { padding: 17px 0; min-height: 77px; border-bottom: 1px solid var(--line) }
+.row > :first-child { flex: none }
+.control { width: 286px; max-width: 100%; min-width: 0 }
+select, input[type=text] {
+  display: block; width: 100%; height: 42px; border: 1px solid var(--line);
+  border-radius: 7px; padding: 0 12px; background: white; text-overflow: ellipsis;
+}
+select {
+  display: inline-flex; align-items: center; vertical-align: middle;
+  -webkit-appearance: none; appearance: none; padding-right: 34px;
+}
+select::picker-icon { display: none }
+.select { position: relative; min-width: 0 }
+.select::after {
+  content: ""; position: absolute; right: 16px; top: 16px; width: 7px; height: 7px;
+  border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none;
+}
+.manual { margin-top: 8px !important }
+.segment {
+  display: grid; grid-template-columns: 1fr 1fr; padding: 3px;
+  border-radius: 8px; background: var(--soft);
+}
+.segment label, .switch { position: relative; display: block; min-width: 0 }
+.segment input, .switch input { position: absolute; width: 1px; height: 1px; opacity: 0 }
+.segment span {
+  display: block; text-align: center; line-height: 36px; color: var(--muted); white-space: nowrap;
+  border-radius: 6px; transition: color var(--ease), background-color var(--ease), box-shadow var(--ease);
+}
+.segment input:checked + span {
+  background: white; color: var(--ink); box-shadow: 0 1px 3px var(--line);
+}
+.switch { display: grid; align-items: center; min-height: 42px }
+.switch span { display: block; width: 44px; height: 26px; border-radius: 13px;
+  background: var(--muted); transition: background-color var(--ease) }
+.switch span::before {
+  content: ""; display: block; width: 20px; height: 20px; margin: 3px;
+  border-radius: 50%; background: white; transition: transform var(--ease);
+}
+.switch input:checked + span { background: var(--ink) }
+.switch input:checked + span::before { transform: translateX(18px) }
+.hint { margin: 16px 0 0 }
+#start {
+  display: block; width: 100%; height: 50px; margin-top: 30px;
+  border-radius: 8px; background: var(--accent); color: white; font-weight: 700;
+}
+#start:hover { background: #B03022 }
+button:disabled, fieldset:disabled * { cursor: default }
+:disabled { opacity: .68 }
+fieldset:disabled :disabled { opacity: 1 }
+.feedback { margin-top: 12px; min-height: 38px }
+#message { overflow-wrap: anywhere }
+.running { color: #1F7A4C }
+.error { color: #B42318 }
+pre {
+  padding: 15px; margin: 6px 0 0; line-height: 1.65; max-height: 280px; overflow: auto;
+  overflow-wrap: anywhere; white-space: pre-wrap; background: var(--soft); border-radius: 7px;
+  font-family: Consolas, monospace;
+}
+details { margin-top: 19px }
+summary { width: fit-content; padding: 7px 0 }
+.checkLine { display: flex; gap: 10px; margin-top: 8px }
+.checkLine button { background: var(--soft); border-radius: 7px; padding: 0 18px; flex: none }
+.checkLine button:hover { background: var(--line) }
+.result { margin-top: 10px; white-space: pre-line; overflow-wrap: anywhere }
+.result.error { color: #B42318 }
+@media (max-width: 480px) {
+  main { width: calc(100% - 40px); margin-top: 36px }
+  nav { margin-top: 18px; gap: 27px }
+  .row { gap: 10px; padding: 15px 0; min-height: 73px }
+  .control { width: min(70%, 260px) }
+  select { padding-left: 9px; padding-right: 26px }
+  .select::after { right: 12px }
+  #start { margin-top: 25px }
+}
+@media (max-width: 355px) {
+  main { width: calc(100% - 28px) }
+  nav { gap: 20px }
+  .control { width: calc(100% - 72px) }
+  #client span { font-size: 13.5px }
+}
+@media (max-height: 620px) {
+  main { margin-top: 18px }
+  nav { margin-top: 10px }
+  .row { min-height: 60px; padding: 9px 0 }
+  #start { margin-top: 18px }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>萃香对战</h1>
+    <button class="link" id="directoryLink" aria-controls="directory" aria-expanded="false">检查游戏目录</button>
+  </header>
+  <nav aria-label="对战方式">
+    <button data-mode="local" aria-pressed="true">本地对战</button>
+    <button data-mode="netplay" aria-pressed="false">联机网战</button>
+    <button data-mode="duel" aria-pressed="false">双 AI 观战</button>
+  </nav>
+  <form id="battle">
+    <fieldset id="options">
+      <div id="models"></div>
+      <div id="local">
+        <div class="row">
+          <span id="sideLabel">AI 站位</span>
+          <div class="control segment" role="radiogroup" aria-labelledby="sideLabel">
+            <label><input type="radio" name="side" value="1" checked><span>AI 打 2P</span></label>
+            <label><input type="radio" name="side" value="0"><span>AI 打 1P</span></label>
+          </div>
+        </div>
+        <div class="row">
+          <span id="styleLabel">打法</span>
+          <div class="control segment" role="radiogroup" aria-labelledby="styleLabel">
+            <label><input type="radio" name="style" value="normal" checked><span>正常</span></label>
+            <label><input type="radio" name="style" value="greedy"><span>贪婪</span></label>
+          </div>
+        </div>
+      </div>
+      <div id="netplay" hidden>
+        <div class="row">
+          <span id="clientLabel">客户端</span>
+          <div class="control segment" id="client" role="radiogroup" aria-labelledby="clientLabel">
+            <label><input type="radio" name="client" value="attach" checked><span>连上已开的游戏</span></label>
+            <label><input type="radio" name="client" value="launch"><span>启动自带游戏</span></label>
+          </div>
+        </div>
+        <p class="hint" id="clientHint"></p>
+      </div>
+      <div class="row" id="duel" hidden>
+        <label for="swap">每场换边</label>
+        <label class="switch"><input type="checkbox" id="swap" role="switch" checked><span></span></label>
+      </div>
+    </fieldset>
+    <button type="submit" id="start" disabled>开始本地对战</button>
+  </form>
+  <section id="status" hidden>
+    <div class="feedback">
+      <span id="message" role="status"></span>
+      <button class="link" id="logToggle" aria-expanded="false" aria-controls="log">展开日志</button>
+    </div>
+    <pre id="log" hidden tabindex="0" aria-label="最近的对战日志"></pre>
+  </section>
+  <details id="directory" hidden>
+    <summary>检查外部游戏目录</summary>
+    <form class="checkLine" id="checkForm">
+      <input type="text" id="folder" required aria-label="游戏目录" placeholder="填入 th123.exe 所在的目录">
+      <button id="check" type="submit">检查</button>
+    </form>
+    <div id="report" class="result" role="status"></div>
+  </details>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const tabs = [...document.querySelectorAll('nav button')];
+const form = $('battle');
+const selections = {model: 'champion', p1: 'champion', p2: 'yidhar_b88'};
+const paths = {};
+let mode = 'local', catalog = {mains: [], exploiters: []};
+let current = {running: false, lines: []}, pending = false, ready = false;
+let error = '', actionVersion = 0, listVersion = 0;
+
+async function api(path, payload) {
+  const opts = payload === undefined ? {} : {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+  };
+  let response;
+  try { response = await fetch('/api/' + path, opts); }
+  catch { throw new Error('连不上对战页了，请重新打开开战脚本。'); }
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || '操作失败，请重试。');
+  return data;
+}
+
+function modelRow(key, title) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const label = document.createElement('label');
+  label.htmlFor = key;
+  label.textContent = title;
+  const box = document.createElement('div');
+  box.className = 'control';
+  const holder = document.createElement('div');
+  holder.className = 'select';
+  const select = document.createElement('select');
+  select.id = key;
+  const id = catalog.champion_id;
+  const suffix = id ? '（' + id + '）' : '';
+  function group(label, rows) {
+    if (!rows.length) return;
+    const g = document.createElement('optgroup');
+    g.label = label;
+    rows.forEach(([name, value]) => g.append(new Option(name, value)));
+    select.append(g);
+  }
+  const extra = catalog.extra_models || [];
+  select.add(new Option('当前冠军' + suffix, 'champion'));
+  if (catalog.latest) select.add(new Option('最新模型（' + catalog.latest + '）', 'latest'));
+  group('专项陪练', extra.map(m => [m.label, m.alias]));
+  group('主模型', catalog.mains.map(s => [s,s]));
+  group('历史陪练', catalog.exploiters.map(s => [s,s]));
+  group('人类录像', [['BC', 'bc']]);
+  if (mode === 'duel') group('其他对手', [['yidhar_b88','yidhar_b88']]);
+  select.add(new Option('手动填路径', 'manual'));
+  select.value = selections[key];
+  if (!select.value) select.value = selections[key] = 'champion';
+  const field = document.createElement('input');
+  field.type = 'text';
+  field.className = 'manual';
+  field.setAttribute('aria-label', title + '文件路径');
+  field.placeholder = '填入 .pt 文件的完整路径';
+  field.value = paths[key] || '';
+  field.hidden = select.value !== 'manual';
+  field.oninput = () => { paths[key] = field.value; };
+  select.onchange = () => {
+    selections[key] = select.value;
+    field.hidden = select.value !== 'manual';
+    if (!field.hidden) field.focus();
+  };
+  holder.append(select);
+  box.append(holder,field);
+  row.append(label,box);
+  return row;
+}
+
+function renderModels() {
+  const rows = mode === 'duel' ? [modelRow('p1','1P 模型'), modelRow('p2','2P 模型')]
+             : [modelRow('model', mode === 'local' ? '对手模型' : '使用模型')];
+  $('models').replaceChildren(...rows);
+}
+
+async function refreshModels() {
+  const version = ++listVersion;
+  try {
+    const result = await api('models');
+    if (version !== listVersion) return;
+    catalog = result;
+    renderModels();
+  } catch (e) {
+    if (version === listVersion) { error = e.message; render(); }
+  }
+}
+
+function setLogs(open) {
+  $('log').hidden = !open;
+  $('logToggle').textContent = open ? '收起日志' : '展开日志';
+  $('logToggle').setAttribute('aria-expanded', String(open));
+  if (open) $('log').scrollTop = $('log').scrollHeight;
+}
+
+function runningMessage(s) {
+  if (s.mode === 'duel') return '正在运行，' + s.label;
+  if (s.stage === 'waiting_game') {
+    return '还没连上游戏（' + s.port + ' 端口未打开），开好游戏后会自动连接';
+  }
+  if (s.stage === 'connected') {
+    return s.last_score ? '已连上游戏，上局 ' + s.last_score + '，等待下一局' : '已连上游戏，等待进入对战';
+  }
+  if (s.stage === 'in_match') {
+    const p1 = s.seat === '1P';
+    const other = p1 ? '2P' : '1P';
+    let text = '对战中，AI 控制 ' + s.seat + '（' + s.me_name + ' ID=' + s.me_id + '），'
+             + '对手 ' + other + '（' + s.opp_name + ' ID=' + s.opp_id + '）';
+    if (s.raw_p1 !== (p1 ? s.me_id : s.opp_id) || s.raw_p2 !== (p1 ? s.opp_id : s.me_id)) {
+      text += '，原始 1P=' + s.raw_p1 + ' 2P=' + s.raw_p2;
+    }
+    if (s.mode === 'netplay' && s.k_eff != null) {
+      text += '，K=' + s.k_eff + (s.k_source === 'ext_net' ? '' : '（回退）');
+      if (s.echo_lag != null) text += '，回读 ' + s.echo_lag + ' 帧';
+    }
+    if (s.infer_ms != null) text += '，推理 ' + s.infer_ms.toFixed(2) + ' ms';
+    return text;
+  }
+  return '正在启动，' + s.label;
+}
+
+function render() {
+  const active = current.running;
+  const launch = form.elements.client.value === 'launch';
+  const buttons = {local:'开始本地对战', netplay:launch ? '启动网战' : '连接网战', duel:'开始观战'};
+  $('clientHint').textContent = launch ? '会自动开联机权限并打开项目自带的游戏窗口。'
+    : '开好联机客户端后点下面按钮，进房间会自动接管。';
+  $('start').textContent = pending ? (active ? '正在停止…' : '正在启动…') : (active ? '停止' : buttons[mode]);
+  $('start').disabled = pending || !ready;
+  $('options').disabled = pending || active;
+  tabs.forEach(tab => { tab.disabled = pending || (active && tab.dataset.mode !== mode); });
+  const failed = !active && !current.stopped && current.returncode;
+  let message = '';
+  if (error) message = error;
+  else if (active) {
+    message = runningMessage(current);
+  } else if (failed) {
+    const line = current.lines.slice().reverse().find(l => l.includes('[无法开战]') || l.startsWith('观战结束：'));
+    message = line ? line.replace('[无法开战] ', '') : '对战没能继续，请展开日志查看原因。';
+  } else if (current.started_at) message = current.stopped ? '已停止。' : '对战结束了。';
+  $('status').hidden = !message;
+  $('message').textContent = message;
+  $('message').className = error || failed ? 'error' : active ? 'running' : '';
+  $('logToggle').hidden = !current.lines.length;
+  const text = current.lines.slice(-60).join('\n');
+  if (!text) setLogs(false);
+  if ($('log').textContent !== text) {
+    const log = $('log');
+    const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 16;
+    log.textContent = text;
+    if (atEnd) log.scrollTop = log.scrollHeight;
+  }
+}
+
+function switchMode(next) {
+  mode = next;
+  tabs.forEach(tab => {
+    const on = tab.dataset.mode === mode;
+    tab.setAttribute('aria-pressed', String(on));
+    $(tab.dataset.mode).hidden = !on;
+  });
+  $('directory').open = false;
+  $('directory').hidden = mode !== 'netplay';
+  $('directoryLink').hidden = mode === 'netplay';
+  $('directoryLink').setAttribute('aria-expanded','false');
+  error = '';
+  setLogs(false);
+  renderModels();
+  render();
+  refreshModels();
+}
+
+function selection(key) {
+  if (selections[key] !== 'manual') return selections[key];
+  const path = (paths[key] || '').trim();
+  if (!path) throw new Error('请填写模型文件的完整路径。');
+  return path;
+}
+
+function startOptions() {
+  if (mode === 'duel') return {mode,p1:selection('p1'),p2:selection('p2'),swap_sides:$('swap').checked};
+  const model = selection('model');
+  if (mode === 'netplay') return {mode,model,launch:form.elements.client.value === 'launch'};
+  return {mode,model,side:Number(form.elements.side.value),greedy:form.elements.style.value === 'greedy'};
+}
+
+form.onsubmit = async event => {
+  event.preventDefault();
+  if (pending || !ready) return;
+  pending = true;
+  actionVersion++;
+  error = '';
+  setLogs(false);
+  render();
+  try {
+    current = current.running ? await api('stop',{}) : await api('start',startOptions());
+  } catch (e) {
+    error = e.message;
+  } finally {
+    pending = false;
+    render();
+  }
+};
+
+tabs.forEach(tab => tab.onclick = () => switchMode(tab.dataset.mode));
+$('client').onchange = render;
+$('logToggle').onclick = () => setLogs($('log').hidden);
+$('directoryLink').onclick = () => {
+  const open = !$('directory').open;
+  $('directory').hidden = !open;
+  $('directory').open = open;
+  if (open) $('folder').focus();
+};
+$('directory').ontoggle = () => $('directoryLink').setAttribute('aria-expanded',String($('directory').open));
+$('checkForm').onsubmit = async event => {
+  event.preventDefault();
+  $('check').disabled = true;
+  $('report').textContent = '';
+  try {
+    const report = await api('check-bridge',{game_dir:$('folder').value.trim()});
+    $('report').className = report.ok ? 'result' : 'result error';
+    $('report').textContent = [report.message,...report.details].join('\n');
+  } catch (e) {
+    $('report').className = 'result error';
+    $('report').textContent = e.message;
+  } finally { $('check').disabled = false; }
+};
+
+async function poll() {
+  const version = actionVersion;
+  if (!pending) {
+    try {
+      const state = await api('status');
+      if (version !== actionVersion) return;
+      if (state.started_at !== current.started_at || !ready) error = '';
+      current = state;
+      ready = true;
+      if (current.running && mode !== current.mode) switchMode(current.mode);
+      render();
+    } catch (e) {
+      if (version === actionVersion) { ready = false; error = e.message; render(); }
+    }
+  }
+}
+async function loop() {
+  await poll();
+  setTimeout(loop, current.running ? 900 : 2000);
+}
+switchMode('local');
+loop();
+</script>
+</body>
+</html>

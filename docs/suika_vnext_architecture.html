@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SuikaPolicyVNext 架构分层精读图</title>
+  <style>
+    /* 独立文档需要在没有网络或宿主页样式的情况下正常显示。 */
+    :root {
+      color-scheme:light;
+      --background:#f4f6f9; --card:#fff; --foreground:#192334; --muted-foreground:#526276;
+      --border:#d8e0e9; --primary:#214e78; --primary-foreground:#fff; --secondary:#e7eff8;
+      --code-foreground:#26435d; --success:#0d7352;
+      --chart-1:#2265a4; --chart-2:#097962; --chart-3:#8044a1; --chart-4:#ac4b22; --chart-5:#af2951;
+    }
+    *{box-sizing:border-box;border:0 solid var(--border)}
+    html{font:16px/1.55 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif}
+    body,h1,h2,h3,h4,p,ol,ul,pre{margin:0}
+    body{background:var(--background);color:var(--foreground);overflow-wrap:anywhere}
+    button{font:inherit;color:inherit;background:none;cursor:pointer;padding:0}
+    button:focus-visible{outline:3px solid var(--chart-1);outline-offset:-3px}
+    button:disabled{opacity:.4;cursor:default}
+    button:not(:disabled):hover{background:var(--secondary);color:var(--foreground)}
+    [class~="hover:opacity-90"]:not(:disabled):hover{background:var(--primary);color:#fff;opacity:.9}
+    .grid{display:grid}.grid-cols-1{grid-template-columns:minmax(0,1fr)}
+    .flex{display:flex}.inline-flex{display:inline-flex}.flex-wrap{flex-wrap:wrap}
+    .flex-col{flex-direction:column}.items-end{align-items:flex-end}.items-start{align-items:flex-start}
+    .items-center{align-items:center}.items-baseline{align-items:baseline}.justify-between{justify-content:space-between}
+    .shrink-0{flex-shrink:0}.self-start{align-self:flex-start}
+    .gap-2{gap:.5rem}.gap-3{gap:.75rem}.gap-4{gap:1rem}.gap-5{gap:1.25rem}.gap-6{gap:1.5rem}
+    .gap-x-8{column-gap:2rem}.gap-y-3{row-gap:.75rem}
+    .min-w-0,main>*,article,section,nav{min-width:0}
+    .w-full{width:100%}.max-w-full{max-width:100%}.h-full{height:100%}.h-auto{height:auto}
+    [class~="max-w-[1280px]"]{max-width:1280px}
+    [class~="min-w-[640px]"]{min-width:640px}[class~="min-w-[740px]"]{min-width:740px}
+    [class~="h-1.5"]{height:.375rem}
+    .mx-auto{margin-inline:auto}[class~="mt-0.5"]{margin-top:.125rem}
+    .p-5{padding:1.25rem}[class~="p-0.5"]{padding:.125rem}
+    .px-3{padding-inline:.75rem}[class~="px-3.5"]{padding-inline:.875rem}.px-4{padding-inline:1rem}
+    .py-1{padding-block:.25rem}[class~="py-1.5"]{padding-block:.375rem}.py-2{padding-block:.5rem}
+    .py-3{padding-block:.75rem}[class~="py-3.5"]{padding-block:.875rem}.py-5{padding-block:1.25rem}
+    .pt-1{padding-top:.25rem}.pt-4{padding-top:1rem}.pb-3{padding-bottom:.75rem}.pb-4{padding-bottom:1rem}.pl-5{padding-left:1.25rem}
+    [class~="space-y-0.5"]>*+*{margin-top:.125rem}.space-y-1>*+*{margin-top:.25rem}
+    [class~="space-y-1.5"]>*+*{margin-top:.375rem}.space-y-2>*+*{margin-top:.5rem}
+    .space-y-4>*+*{margin-top:1rem}.space-y-5>*+*{margin-top:1.25rem}.space-y-6>*+*{margin-top:1.5rem}
+    .border{border-width:1px}.border-b{border-bottom-width:1px}.border-t,.divide-y>*+*{border-top-width:1px}
+    .border-l-4{border-left-width:.25rem}.border-transparent{border-left-color:transparent}
+    .rounded{border-radius:.25rem}.rounded-md{border-radius:.4rem}.rounded-lg{border-radius:.6rem}.rounded-full{border-radius:999px}
+    .text-left{text-align:left}.text-sm{font-size:.875rem}.text-xl{font-size:1.25rem}
+    .text-base{font-size:1rem}[class~="text-[13px]"]{font-size:.8125rem}
+    .font-medium{font-weight:500}.font-semibold{font-weight:600}.leading-relaxed{line-height:1.65}.tracking-tight{letter-spacing:-.02em}
+    .font-mono,pre,code{font-family:Consolas,ui-monospace,monospace}
+    .overflow-x-auto{overflow-x:auto}.overflow-hidden{overflow:hidden}.truncate{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    .whitespace-nowrap{white-space:nowrap}.select-none{user-select:none}.list-disc{list-style:disc}
+    svg{display:block}.hidden,[hidden]{display:none!important}
+    @media(min-width:768px){
+      [class~="md:px-6"]{padding-inline:1.5rem}[class~="md:py-6"]{padding-block:1.5rem}
+      [class~="md:grid-cols-2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+      [class~="md:flex-row"]{flex-direction:row}[class~="md:items-end"]{align-items:flex-end}
+      [class~="md:items-center"]{align-items:center}[class~="md:self-auto"]{align-self:auto}
+    }
+    @media(min-width:1024px){
+      [class~="lg:grid-cols-12"]{grid-template-columns:repeat(12,minmax(0,1fr))}
+      [class~="lg:col-span-4"]{grid-column:span 4}[class~="lg:col-span-8"]{grid-column:span 8}
+    }
+    [class~="bg-[var(--background)]"]{background-color:var(--background)}
+    [class~="bg-[var(--card)]"]{background-color:var(--card)}
+    [class~="bg-[var(--primary)]"]{background-color:var(--primary)}
+    [class~="bg-[var(--secondary)]"]{background-color:var(--secondary)}
+    [class~="text-[var(--chart-2)]"]{color:var(--chart-2)}
+    [class~="text-[var(--chart-5)]"]{color:var(--chart-5)}
+    [class~="text-[var(--code-foreground)]"]{color:var(--code-foreground)}
+    [class~="text-[var(--foreground)]"]{color:var(--foreground)}
+    [class~="text-[var(--muted-foreground)]"]{color:var(--muted-foreground)}
+    [class~="text-[var(--primary)]"]{color:var(--primary)}
+    [class~="text-[var(--primary-foreground)]"]{color:var(--primary-foreground)}
+    .tab-item,
+    .step-item,
+    .branch-tab,
+    .nav-btn {
+      transition-property: background-color, color, border-color, opacity;
+      transition-duration: 160ms;
+      transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .tab-item,
+      .step-item,
+      .branch-tab,
+      .nav-btn {
+        transition-duration: 0ms;
+      }
+    }
+    .tab-item[aria-selected="true"] {
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+    .branch-tab[aria-selected="true"] {
+      background: var(--secondary);
+      color: var(--foreground);
+      font-weight: 600;
+    }
+    .step-item[aria-current="step"] {
+      background: var(--secondary);
+      border-left-color: var(--primary);
+    }
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="max-w-[1280px] mx-auto px-4 py-5 md:px-6 md:py-6 space-y-5">
+
+    <!-- Clean Single-Line Header + Connected Segmented Mode Switch -->
+    <header class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-[var(--border)]">
+      <div class="space-y-1">
+        <h1 class="text-xl font-semibold tracking-tight">Suika-Griffin-v1 模型架构分层拆解</h1>
+        <p class="text-sm text-[var(--muted-foreground)] tabular">
+          5 步单一 Pre-RMSNorm 残差主干 + 2 条标准支线（总参 3.15M，实机推理仅 2.61M，比 Yidhar v13 轻 40.5%，使用解耦 AdamW）
+        </p>
+      </div>
+
+      <!-- Connected Segmented Control (not scattered buttons) -->
+      <div role="tablist" aria-label="视图模式" class="inline-flex rounded-md border border-[var(--border)] bg-[var(--card)] p-0.5 self-start md:self-auto overflow-x-auto max-w-full">
+        <button role="tab" id="tab-steps" aria-selected="true" data-view="steps" class="tab-item px-3.5 py-1.5 text-sm font-medium rounded whitespace-nowrap">
+          逐层精读 (5步主干)
+        </button>
+        <button role="tab" id="tab-branches" aria-selected="false" data-view="branches" class="tab-item px-3.5 py-1.5 text-sm font-medium rounded whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+          2条外挂支线 (单独看)
+        </button>
+        <button role="tab" id="tab-overview" aria-selected="false" data-view="overview" class="tab-item px-3.5 py-1.5 text-sm font-medium rounded whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+          无交叉总图与参数表
+        </button>
+      </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: STEP-BY-STEP 5-STAGE SPINE WALKTHROUGH (DEFAULT)              -->
+    <!-- ===================================================================== -->
+    <main id="view-steps" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Left: Straight 5-Step Vertical Spine Ladder -->
+      <nav aria-label="主干5层导航" class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-lg divide-y divide-[var(--border)] overflow-hidden">
+        <div class="px-4 py-3 bg-[var(--background)]">
+          <h2 class="text-base font-semibold">主心骨只有 5 步直线</h2>
+          <p class="text-sm text-[var(--muted-foreground)] mt-0.5">点击任意一层（或按键盘左右方向键）放大查看内部结构</p>
+        </div>
+
+        <button type="button" data-step="0" aria-current="step" class="step-item w-full text-left px-4 py-3.5 border-l-4 border-transparent hover:bg-[var(--secondary)] flex items-start justify-between gap-3">
+          <div class="space-y-0.5 min-w-0">
+            <div class="text-sm font-semibold text-[var(--foreground)]">1. 分头单层小 MLP (5路 Stems)</div>
+            <div class="text-sm text-[var(--muted-foreground)]">5 组特征先独立压缩，含天气连续计时器</div>
+          </div>
+          <span class="text-[13px] font-mono tabular text-[var(--primary)] shrink-0 mt-0.5">→ 448D</span>
+        </button>
+
+        <button type="button" data-step="1" aria-current="false" class="step-item w-full text-left px-4 py-3.5 border-l-4 border-transparent hover:bg-[var(--secondary)] flex items-start justify-between gap-3">
+          <div class="space-y-0.5 min-w-0">
+            <div class="text-sm font-semibold text-[var(--foreground)]">2. Cross-Attention 聚合变长弹幕池</div>
+            <div class="text-sm text-[var(--muted-foreground)]">生成 256D Query 向量，把变长弹幕池化为定长向量</div>
+          </div>
+          <span class="text-[13px] font-mono tabular text-[var(--chart-2)] shrink-0 mt-0.5">→ 640D</span>
+        </button>
+
+        <button type="button" data-step="2" aria-current="false" class="step-item w-full text-left px-4 py-3.5 border-l-4 border-transparent hover:bg-[var(--secondary)] flex items-start justify-between gap-3">
+          <div class="space-y-0.5 min-w-0">
+            <div class="text-sm font-semibold text-[var(--foreground)]">3. 空间融合主干 (两层稠密 SwiGLU)</div>
+            <div class="text-sm text-[var(--muted-foreground)]">2层 Pre-Norm 门控残差前馈网络 (256→512→256)</div>
+          </div>
+          <span class="text-[13px] font-mono tabular text-[var(--primary)] shrink-0 mt-0.5">→ 256D</span>
+        </button>
+
+        <button type="button" data-step="3" aria-current="false" class="step-item w-full text-left px-4 py-3.5 border-l-4 border-transparent hover:bg-[var(--secondary)] flex items-start justify-between gap-3">
+          <div class="space-y-0.5 min-w-0">
+            <div class="text-sm font-semibold text-[var(--foreground)]">4. 单一残差流 Griffin 时序记忆核</div>
+            <div class="text-sm text-[var(--muted-foreground)]">加法注入 extra + 凸组合 RG-LRU + 64帧4头MHA(RoPE256)</div>
+          </div>
+          <span class="text-[13px] font-mono tabular text-[var(--primary)] shrink-0 mt-0.5">→ 256D</span>
+        </button>
+
+        <button type="button" data-step="4" aria-current="false" class="step-item w-full text-left px-4 py-3.5 border-l-4 border-transparent hover:bg-[var(--secondary)] flex items-start justify-between gap-3">
+          <div class="space-y-0.5 min-w-0">
+            <div class="text-sm font-semibold text-[var(--foreground)]">5. 三路统一收束 hold 动作输出树</div>
+            <div class="text-sm text-[var(--muted-foreground)]">直键 / 必杀轻重 / 双击冲刺 → 统一汇入按住帧数</div>
+          </div>
+          <span class="text-[13px] font-mono tabular text-[var(--chart-5)] shrink-0 mt-0.5">→ 按键</span>
+        </button>
+      </nav>
+
+      <!-- Right: Focused Single-Layer Workbench -->
+      <section class="lg:col-span-8 bg-[var(--card)] border border-[var(--border)] rounded-lg p-5 space-y-5 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+          <div>
+            <h2 id="stepTitle" class="text-base font-semibold">第 1 层：分头单层小 MLP（Stems）</h2>
+            <p id="stepSubtitle" class="text-sm text-[var(--muted-foreground)] mt-0.5"></p>
+          </div>
+          <div class="inline-flex items-center gap-2 shrink-0">
+            <button type="button" id="prevStepBtn" class="nav-btn px-3 py-1.5 text-sm rounded border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] disabled:opacity-40">
+              ← 上一层
+            </button>
+            <button type="button" id="nextStepBtn" class="nav-btn px-3 py-1.5 text-sm rounded bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 disabled:opacity-40">
+              下一层 →
+            </button>
+          </div>
+        </div>
+
+        <!-- Clean Single-Layer SVG Canvas -->
+        <div id="stepSvgWrap" class="w-full overflow-x-auto py-1"></div>
+
+        <!-- Plain-Language Breakdown (divided by clean 1px lines, no nested boxes) -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4 border-t border-[var(--border)]">
+          <div class="space-y-2">
+            <h3 class="text-base font-semibold">这一层到底在干嘛？</h3>
+            <p id="stepPlain" class="text-sm leading-relaxed text-[var(--muted-foreground)]"></p>
+            <div class="pt-1">
+              <div class="text-[13px] font-mono tabular text-[var(--code-foreground)] bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2" id="stepFormula"></div>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <h3 class="text-base font-semibold">为什么这么设计？</h3>
+            <ul id="stepWhy" class="list-disc pl-5 space-y-1.5 text-sm leading-relaxed text-[var(--muted-foreground)]"></ul>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: 2 ISOLATED SIDE BRANCHES (ONE AT A TIME, ZERO TANGLED WIRES)  -->
+    <!-- ===================================================================== -->
+    <section id="view-branches" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-lg p-5 space-y-5">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-[var(--border)]">
+        <div>
+          <h2 class="text-base font-semibold">把 2 条标准外挂支线拆开单独看</h2>
+          <p class="text-sm text-[var(--muted-foreground)] mt-0.5">每次只点亮 1 条支线挂在主干旁，点击标签切换调制分支和训练分支</p>
+        </div>
+
+        <div role="tablist" aria-label="外挂支线选择" class="inline-flex rounded-md border border-[var(--border)] bg-[var(--background)] p-0.5 overflow-x-auto max-w-full">
+          <button role="tab" aria-selected="true" data-branch="film" class="branch-tab px-3 py-1.5 text-sm rounded whitespace-nowrap">
+            支线 A：DualFiLM 分支内条件调制 (天气 + 14对手)
+          </button>
+          <button role="tab" aria-selected="false" data-branch="train" class="branch-tab px-3 py-1.5 text-sm rounded whitespace-nowrap text-[var(--muted-foreground)]">
+            支线 B：仅训练期监督分支 (Critic + 5个BC辅助头)
+          </button>
+        </div>
+      </div>
+
+      <div id="branchSvgWrap" class="w-full overflow-x-auto py-1"></div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4 border-t border-[var(--border)]">
+        <div class="space-y-2">
+          <h3 id="branchTitle" class="text-base font-semibold"></h3>
+          <p id="branchPlain" class="text-sm leading-relaxed text-[var(--muted-foreground)]"></p>
+          <div id="branchFormula" class="text-[13px] font-mono tabular text-[var(--code-foreground)] bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2"></div>
+        </div>
+        <div class="space-y-2">
+          <h3 class="text-base font-semibold">关键设计要点</h3>
+          <ul id="branchPoints" class="list-disc pl-5 space-y-1.5 text-sm leading-relaxed text-[var(--muted-foreground)]"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 3: ZERO-CROSSING ORTHOGONAL OVERVIEW & EXACT PARAMETER TABLE     -->
+    <!-- ===================================================================== -->
+    <section id="view-overview" class="hidden space-y-6">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-5 space-y-4">
+        <div class="pb-3 border-b border-[var(--border)]">
+          <h2 class="text-base font-semibold">三列正交无交叉架构总图</h2>
+          <p class="text-sm text-[var(--muted-foreground)] mt-0.5">中间列是 5 步笔直主干，左列是条件调制母线（DualFiLM），右列是零特效双弹幕注意力池（全图 100% 工业标准结构、零斜线交叉）</p>
+        </div>
+
+        <div class="w-full overflow-x-auto">
+          <svg viewBox="0 0 880 560" class="w-full min-w-[740px] h-auto select-none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="ov-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--muted-foreground)" />
+              </marker>
+              <marker id="ov-film" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--chart-4)" />
+              </marker>
+            </defs>
+
+            <!-- Column Titles -->
+            <text x="125" y="24" text-anchor="middle" font-size="13" font-weight="600" fill="var(--chart-4)">左列：规则与对手调制</text>
+            <text x="435" y="24" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">中列：5 步笔直核心主干</text>
+            <text x="745" y="24" text-anchor="middle" font-size="13" font-weight="600" fill="var(--chart-2)">右列：双零特效弹幕注意力池</text>
+
+            <!-- CENTER SPINE -->
+            <rect x="265" y="42" width="340" height="68" rx="8" fill="var(--background)" stroke="var(--chart-1)" stroke-width="1.8" />
+            <text x="435" y="68" text-anchor="middle" font-size="14" font-weight="600" fill="var(--foreground)">第 1 层：5 路完整状态单层 MLP (Stems)</text>
+            <text x="435" y="92" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--muted-foreground)">西瓜(128)+对手(128)+框距(64)+手牌(64)+天气(64)=448D</text>
+
+            <line x1="435" y1="110" x2="435" y2="144" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#ov-arr)" />
+
+            <rect x="265" y="146" width="340" height="64" rx="8" fill="var(--background)" stroke="var(--chart-1)" stroke-width="1.8" />
+            <text x="435" y="171" text-anchor="middle" font-size="14" font-weight="600" fill="var(--foreground)">第 2 层：生成 Query 向量并池化弹幕集合</text>
+            <text x="435" y="194" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--muted-foreground)">448D → Query(256D)，作为 Cross-Attention 的 Q</text>
+
+            <line x1="435" y1="210" x2="435" y2="246" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#ov-arr)" />
+
+            <rect x="265" y="248" width="340" height="78" rx="8" fill="var(--background)" stroke="var(--primary)" stroke-width="2.2" />
+            <text x="435" y="274" text-anchor="middle" font-size="14" font-weight="600" fill="var(--primary)">第 3 层：空间融合主干 (单一 Pre-Norm 残差流起点)</text>
+            <text x="435" y="296" text-anchor="middle" font-size="13" fill="var(--foreground)">640D→256D → Block1 SwiGLU → Block2 SwiGLU (零截断)</text>
+            <text x="435" y="315" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--muted-foreground)">受 DualFiLM #1/#2 (1+γ) 调制 · 恒等梯度直通</text>
+
+            <line x1="435" y1="326" x2="435" y2="362" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#ov-arr)" />
+
+            <rect x="265" y="364" width="340" height="78" rx="8" fill="var(--background)" stroke="var(--primary)" stroke-width="2.2" />
+            <text x="435" y="390" text-anchor="middle" font-size="14" font-weight="600" fill="var(--primary)">第 4 层：同残差流 Griffin 时序核 (连续物理凸组合)</text>
+            <text x="435" y="412" text-anchor="middle" font-size="13" fill="var(--foreground)">x+extra_in(96D) → 凸组合 RG-LRU → 64f 4头MHA(RoPE256)</text>
+            <text x="435" y="431" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--muted-foreground)">→ SwiGLU(384) → final_norm = 256D (RMS 恒定 1.00)</text>
+
+            <line x1="435" y1="442" x2="435" y2="476" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#ov-arr)" />
+
+            <rect x="265" y="478" width="340" height="66" rx="8" fill="var(--background)" stroke="var(--chart-5)" stroke-width="2.0" />
+            <text x="435" y="504" text-anchor="middle" font-size="14" font-weight="600" fill="var(--foreground)">第 5 层：三路统一收束 hold 动作输出树</text>
+            <text x="435" y="527" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--chart-5)">意图 → [直键(dir+btn) | 必杀(trig B/C) | 66/44] → hold</text>
+
+            <!-- LEFT COLUMN: WEATHER + OPPONENT DualFiLM -->
+            <rect x="24" y="42" width="202" height="68" rx="8" fill="var(--background)" stroke="var(--chart-4)" stroke-width="1.8" />
+            <text x="125" y="68" text-anchor="middle" font-size="14" font-weight="600" fill="var(--foreground)">天气 Stem + 对手 ID</text>
+            <text x="125" y="92" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--muted-foreground)">s_weather(64D) + 对手编号</text>
+
+            <line x1="125" y1="110" x2="125" y2="154" stroke="var(--chart-4)" stroke-width="1.8" marker-end="url(#ov-film)" />
+
+            <rect x="24" y="156" width="202" height="92" rx="8" fill="var(--background)" stroke="var(--chart-4)" stroke-width="2.0" />
+            <text x="125" y="182" text-anchor="middle" font-size="14" font-weight="600" fill="var(--chart-4)">DualFiLM 特征线性调制</text>
+            <text x="125" y="204" text-anchor="middle" font-size="13" fill="var(--foreground)">相对晴天差分 + 14对手表</text>
+            <text x="125" y="227" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--muted-foreground)">零初始化 · 3处仿射调制</text>
+
+            <!-- Orthogonal horizontal FiLM taps -->
+            <line x1="226" y1="178" x2="263" y2="178" stroke="var(--chart-4)" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#ov-film)" />
+            <path d="M 125 248 L 125 287 L 263 287" fill="none" stroke="var(--chart-4)" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#ov-film)" />
+
+            <!-- RIGHT COLUMN: DUAL TACTICAL POOLS -->
+            <rect x="644" y="42" width="212" height="84" rx="8" fill="var(--background)" stroke="var(--chart-2)" stroke-width="1.8" />
+            <text x="750" y="67" text-anchor="middle" font-size="14" font-weight="600" fill="var(--foreground)">双零特效弹幕池</text>
+            <text x="750" y="89" text-anchor="middle" font-size="13" fill="var(--muted-foreground)">敌威胁 ≤24 + 己战术 ≤24</text>
+            <text x="750" y="110" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--chart-2)">前处理已滤除 100% 烟雾</text>
+
+            <line x1="750" y1="126" x2="750" y2="154" stroke="var(--chart-2)" stroke-width="1.8" marker-end="url(#ov-arr)" />
+
+            <!-- Query -> Attention -->
+            <line x1="605" y1="178" x2="642" y2="178" stroke="var(--muted-foreground)" stroke-width="1.6" marker-end="url(#ov-arr)" />
+
+            <rect x="644" y="156" width="212" height="92" rx="8" fill="var(--background)" stroke="var(--chart-2)" stroke-width="1.8" />
+            <text x="750" y="182" text-anchor="middle" font-size="14" font-weight="600" fill="var(--foreground)">弹幕注意力汇总</text>
+            <text x="750" y="204" text-anchor="middle" font-size="13" fill="var(--muted-foreground)">敌: SA + (CA ‖ MaxPool) = 256D</text>
+            <text x="750" y="226" text-anchor="middle" font-size="13" fill="var(--muted-foreground)">己: 2H Cross-Attn = 128D</text>
+
+            <!-- Pools -> Spatial Trunk -->
+            <path d="M 644 226 L 624 226 L 624 274 L 607 274" fill="none" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#ov-arr)" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Clean Parameter Table -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-5 space-y-4">
+        <div class="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[var(--border)]">
+          <h2 class="text-base font-semibold">实测精确参数分布（总计 3,148,879）</h2>
+          <span class="text-sm font-mono tabular text-[var(--muted-foreground)]">实机 60fps 推理仅加载 2,613,278 (83.0%，比 Yidhar v13 轻 40.5%)</span>
+        </div>
+        <div id="paramTable" class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3"></div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const STEPS = [
+      {
+        title: "第 1 层：分头单层小 MLP（5 路完整 Stems）",
+        subtitle: "特征输入往下的第一站，是 5 个互不干扰的 1 层小 MLP + 弹幕共享小 MLP",
+        plain: "每一组特征先把连续标量与查表得到的 Embedding 向量拼接，分别通过各自的 1 层 MLP (Stem) 投影为固定维度特征向量。全部 5 路定长状态特征（我方 128D + 对手 128D + 框距 64D + 手牌 64D + 天气机制 64D）全部进入主干拼接为 448D，同时天气差分也送往 DualFiLM 做通道增益调制。",
+        formula: "每个小 MLP 内部只有三步：nn.Linear(输入 → 输出) → RMSNorm → SiLU 激活（归属 AdamW 优化）",
+        why: [
+          "补齐天气连续特征直通主干：s_weather(64D) 同时进入 448D 主干输入与 DualFiLM，既保证台风霸体计时、苍天取消窗、天气玉计数等连续数值在第 0 步就有非零梯度直达主网，又保留相对晴天的通道调制。",
+          "防止小维度被大维度淹没：相对框距 34 维与天气 41 维若一上来混进角色近 400 维的大 MLP 会被冲淡，先分头压成 128/128/64/64/64 后话语权完全均衡。",
+          "第一层原始输入与全网统一采用正统解耦 AdamW：全部离散 Embedding 表严格排除出权重衰减（防止罕见动作 ID 衰减归零），强制 FP32 主权重配合 BF16 混合精度训练，BC 到 PPO 全程零优化器切换震荡。"
+        ],
+        svg: `
+          <svg viewBox="0 0 760 336" class="w-full min-w-[640px] h-auto select-none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="s1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--muted-foreground)" />
+              </marker>
+            </defs>
+            <text x="125" y="18" text-anchor="middle" font-size="13" font-weight="600" fill="var(--muted-foreground)">① 原始输入组 (标量 + Embedding)</text>
+            <text x="395" y="18" text-anchor="middle" font-size="13" font-weight="600" fill="var(--muted-foreground)">② 各自独立的 1 层小 MLP</text>
+            <text x="645" y="18" text-anchor="middle" font-size="13" font-weight="600" fill="var(--muted-foreground)">③ 5 路 Stem 合流输出</text>
+
+            <g>
+              <rect x="16" y="30" width="218" height="38" rx="6" fill="var(--background)" stroke="var(--border)" />
+              <text x="125" y="54" text-anchor="middle" font-size="13" fill="var(--foreground)">我方西瓜：160标量 + 32嵌入 = 192D</text>
+              <line x1="234" y1="49" x2="286" y2="49" stroke="var(--muted-foreground)" stroke-width="1.6" marker-end="url(#s1-a)" />
+              <rect x="288" y="30" width="214" height="38" rx="6" fill="var(--background)" stroke="var(--chart-1)" stroke-width="1.8" />
+              <text x="395" y="54" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--foreground)">s_self: Linear→RMS→SiLU</text>
+              <line x1="502" y1="49" x2="546" y2="49" stroke="var(--muted-foreground)" stroke-width="1.6" marker-end="url(#s1-a)" />
+
+              <rect x="16" y="76" width="218" height="38" rx="6" fill="var(--background)" stroke="var(--border)" />
+              <text x="125" y="100" text-anchor="middle" font-size="13" fill="var(--foreground)">14对手：161标量 + 32嵌入 = 193D</text>
+              <line x1="234" y1="95" x2="286" y2="95" stroke="var(--muted-foreground)" stroke-width="1.6" marker-end="url(#s1-a)" />
+              <rect x="288" y="76" width="214" height="38" rx="6" fill="var(--background)" stroke="var(--chart-1)" stroke-width="1.8" />
+              <text x="395" y="100" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--foreground)">s_opp:  Linear→RMS→SiLU</text>
+              <line x1="502" y1="95" x2="546" y2="95" stroke="var(--muted-foreground)" stroke-width="1.6" marker-end="url(#s1-a)" />
+
+              <rect x="16" y="122" width="218" height="38" rx="6" fill="var(--background)" stroke="var(--border)" />
+              <text x="125" y="146" text-anchor="middle" font-size="13" fill="var(--foreground)">相对框距与空战高度：纯连续 34D</text>
+              <line x1="234" y1="141" x2="286" y2="141" stroke="var(--muted-foreground)" stroke-width="1.6" marker-end="url(#s1-a)" />
+              <rect x="288" y="122" width="214" height="38" rx="6" fill="var(--background)" stroke="var(--chart-1)" stroke-width="1.8" />
+              <text x="395" y="146" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--foreground)">s_rel:  Linear→RMS→SiLU</text>
+              <line x1="502" y1="141" x2="546" y2="141" stroke="var(--muted-foreground)" stroke-width="1.6" marker-end="url(#s1-a)" />
+
+              <rect x="16" y="168" width="218" height="38" rx="6" fill="var(--background)" stroke="var(--border)" />
+              <text x="125" y="192" text-anchor="middle" font-size="13" fill="var(--foreground)">手牌卡槽：108标量 + 80嵌入 = 188D</text>
+              <line x1="234" y1="187" x2="286" y2="187" stroke="var(--muted-foreground)" stroke-width="1.6" marker-end="url(#s1-a)" />
+              <rect x="288" y="168" width="214" height="38" rx="6" fill="var(--background)" stroke="var(--chart-1)" stroke-width="1.8" />
+              <text x="395" y="192" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--foreground)">s_card: Linear→RMS→SiLU</text>
+              <line x1="502" y1="187" x2="546" y2="187" stroke="var(--muted-foreground)" stroke-width="1.6" marker-end="url(#s1-a)" />
+
+              <rect x="16" y="214" width="218" height="38" rx="6" fill="var(--background)" stroke="var(--border)" />
+              <text x="125" y="238" text-anchor="middle" font-size="13" fill="var(--foreground)">天气机制：41标量 + 28嵌入 = 69D</text>
+              <line x1="234" y1="233" x2="286" y2="233" stroke="var(--muted-foreground)" stroke-width="1.6" marker-end="url(#s1-a)" />
+              <rect x="288" y="214" width="214" height="38" rx="6" fill="var(--background)" stroke="var(--chart-4)" stroke-width="1.8" />
+              <text x="395" y="238" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--foreground)">s_weather: Linear→RMS→SiLU</text>
+              <line x1="502" y1="233" x2="546" y2="233" stroke="var(--muted-foreground)" stroke-width="1.6" marker-end="url(#s1-a)" />
+
+              <!-- Merged 448D output box -->
+              <rect x="548" y="30" width="196" height="222" rx="8" fill="var(--background)" stroke="var(--primary)" stroke-width="2.0" />
+              <text x="646" y="88" text-anchor="middle" font-size="14" font-weight="600" fill="var(--primary)">全部 5 路完整拼接</text>
+              <text x="646" y="116" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--foreground)">128+128+64+64+64</text>
+              <text x="646" y="148" text-anchor="middle" font-size="15" font-weight="700" font-family="monospace" fill="var(--primary)">= 448D</text>
+              <text x="646" y="178" text-anchor="middle" font-size="13" fill="var(--muted-foreground)">送往第 2 层生成 Query</text>
+              <text x="646" y="204" text-anchor="middle" font-size="12" fill="var(--chart-4)">(天气差分同步送 DualFiLM)</text>
+            </g>
+
+            <!-- Divider -->
+            <line x1="16" y1="268" x2="744" y2="268" stroke="var(--border)" stroke-dasharray="4 4" />
+
+            <!-- Bullet Token Stems -->
+            <rect x="16" y="282" width="218" height="42" rx="6" fill="var(--background)" stroke="var(--border)" />
+            <text x="125" y="308" text-anchor="middle" font-size="13" fill="var(--foreground)">敌弹(≤24) / 己弹(≤24) × 68D</text>
+            <line x1="234" y1="303" x2="286" y2="303" stroke="var(--muted-foreground)" stroke-width="1.6" marker-end="url(#s1-a)" />
+            <rect x="288" y="282" width="214" height="42" rx="6" fill="var(--background)" stroke="var(--chart-2)" stroke-width="1.8" />
+            <text x="395" y="308" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--foreground)">en_in / bg_in: 共享1层MLP</text>
+            <line x1="502" y1="303" x2="546" y2="303" stroke="var(--muted-foreground)" stroke-width="1.6" marker-end="url(#s1-a)" />
+            <rect x="548" y="282" width="196" height="42" rx="6" fill="var(--background)" stroke="var(--chart-2)" stroke-width="1.6" />
+            <text x="646" y="308" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--chart-2)">敌[24,128] / 己[24,128]</text>
+          </svg>
+        `
+      },
+      {
+        title: "第 2 层：Cross-Attention 条件注意力池化（把变长弹幕集合压缩为定长向量）",
+        subtitle: "弹幕池是三维变长张量 [Batch, ≤24, 128]，无法直接与角色向量拼接进时序层，必须先做集合池化",
+        plain: "第 1 层的全部 5 路输出是二维定长张量 [B, 448]，但两个弹幕池是三维变长集合 [B, ≤24, 128]，维度不同无法直接 concat。因此先把 448D 投影成 256D 作为标准 Attention(Q, K, V) 公式里的查询向量 Q (Query)，分别与敌弹池（过 Self-Attn 后经 en_kv_norm 归一化）、己弹池的 K, V 做 Cross-Attention（交叉注意力池化），把 ≤24 颗弹幕加权聚合成定长二维向量，最后与角色向量拼接成 [B, 640]。",
+        formula: "Attn(Q, K, V) = Softmax(Q·K^T / √d) · V   →   输出 cat(Q[256], 敌CA[128], 敌MaxPool[128], 己CA[128]) = 640D",
+        why: [
+          "敌弹池为什么先做 1 层 Self-Attention？为了让场上多颗敌方子弹互相看见对方，识别出“上路封顶 + 下路压地”的夹击封位阵型。",
+          "敌弹池为什么同时并排用 Cross-Attention 和 MaxPool？Cross-Attention 负责按需挑重点，而 MaxPool（取最大值保底）防止满屏 20 颗弹幕时最贴脸的一颗致命弹被注意力平均稀释（借鉴 OpenAI Five）。",
+          "场上没子弹时怎么办？先对有弹幕帧做 RMSNorm，空场帧再直接回退至可学习的“空池安全向量”（ca_empty / mp_empty / bg_empty），彻底杜绝零向量进 RMSNorm 产生首步 1000 倍梯度奇点与空场假能量。"
+        ],
+        svg: `
+          <svg viewBox="0 0 760 310" class="w-full min-w-[640px] h-auto select-none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="s2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--muted-foreground)" />
+              </marker>
+              <marker id="s2-q" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--primary)" />
+              </marker>
+            </defs>
+
+            <!-- Top Row: Enemy Pool (queried from center Query below) -->
+            <rect x="16" y="20" width="168" height="68" rx="7" fill="var(--background)" stroke="var(--chart-2)" stroke-width="1.6" />
+            <text x="100" y="44" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">敌方威胁弹幕池</text>
+            <text x="100" y="64" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--chart-2)">[≤24, 128D]</text>
+            <text x="100" y="80" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">先过 4头 Self-Attn</text>
+
+            <line x1="184" y1="54" x2="226" y2="54" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#s2-a)" />
+
+            <rect x="228" y="20" width="256" height="68" rx="7" fill="var(--background)" stroke="var(--chart-2)" stroke-width="1.8" />
+            <text x="356" y="46" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">用 Query 查敌弹 + MaxPool 保底</text>
+            <text x="356" y="68" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--chart-2)">CrossAttn(128D) ‖ MaxPool(128D)</text>
+
+            <line x1="484" y1="54" x2="542" y2="54" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#s2-a)" />
+
+            <!-- Middle Row: 448D -> Query 256D -->
+            <rect x="16" y="124" width="168" height="58" rx="7" fill="var(--background)" stroke="var(--border)" />
+            <text x="100" y="149" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">全部5路 Stem 拼接</text>
+            <text x="100" y="169" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--muted-foreground)">[B, 448]</text>
+
+            <line x1="184" y1="153" x2="226" y2="153" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#s2-a)" />
+
+            <rect x="228" y="124" width="256" height="58" rx="7" fill="var(--background)" stroke="var(--primary)" stroke-width="2.2" />
+            <text x="356" y="148" text-anchor="middle" font-size="14" font-weight="600" fill="var(--primary)">生成注意力 Query 向量 Q</text>
+            <text x="356" y="169" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--foreground)">Linear(448→256) → RMS → SiLU</text>
+
+            <!-- Symmetric Query UP to Enemy CA & DOWN to Own CA -->
+            <line x1="356" y1="124" x2="356" y2="90" stroke="var(--primary)" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#s2-q)" />
+            <line x1="356" y1="182" x2="356" y2="218" stroke="var(--primary)" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#s2-q)" />
+            <line x1="484" y1="153" x2="542" y2="153" stroke="var(--primary)" stroke-width="1.8" marker-end="url(#s2-q)" />
+
+            <!-- Bottom Row: Own Tactical Pool -->
+            <rect x="16" y="220" width="168" height="62" rx="7" fill="var(--background)" stroke="var(--chart-2)" stroke-width="1.5" />
+            <text x="100" y="246" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">己方战术弹幕池</text>
+            <text x="100" y="267" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--chart-2)">[≤24, 128D] (零特效)</text>
+
+            <line x1="184" y1="251" x2="226" y2="251" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#s2-a)" />
+
+            <rect x="228" y="220" width="256" height="62" rx="7" fill="var(--background)" stroke="var(--chart-2)" stroke-width="1.6" />
+            <text x="356" y="246" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">用 Query 查己方真火球/装置</text>
+            <text x="356" y="267" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--chart-2)">2头 CrossAttn → 128D</text>
+
+            <line x1="484" y1="251" x2="542" y2="251" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#s2-a)" />
+
+            <!-- Right Collector: 640D -->
+            <rect x="544" y="20" width="200" height="266" rx="8" fill="var(--background)" stroke="var(--primary)" stroke-width="2.2" />
+            <text x="644" y="58" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--chart-2)">敌弹汇总:    256D</text>
+            <line x1="564" y1="98" x2="724" y2="98" stroke="var(--border)" />
+            <text x="644" y="157" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--foreground)">Query 向量:  256D</text>
+            <line x1="564" y1="198" x2="724" y2="198" stroke="var(--border)" />
+            <text x="644" y="240" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--chart-2)">己弹汇总:    128D</text>
+            <text x="644" y="272" text-anchor="middle" font-size="14" font-weight="700" font-family="monospace" fill="var(--primary)">拼接合流 = 640D</text>
+          </svg>
+        `
+      },
+      {
+        title: "第 3 层：空间融合主干（单一不间断 Pre-RMSNorm 残差流起点）",
+        subtitle: "严格遵循 Pre-LN Transformer 与 Griffin 原论文：中途绝不加 Post-Norm 截断恒等梯度流",
+        plain: "先把第 2 层合流的 640D（Query 256D + 敌弹 256D + 己弹 128D）经正交初始化线性层投影为 256D 作为全网唯一的残差主干起点，随后连续通过两层对称的 Pre-RMSNorm 门控残差前馈块（Block 1 & Block 2 Dense SwiGLU, 256 → 512 → 256），每块分支内部由原版 DiT DualFiLM (1 + γ) 调制，输出不经任何截断直接进入第 4 层时序残差流。",
+        formula: "640D → trunk_in(256D) → x ← x + SwiGLU(FiLM_1(RMS(x))) → x ← x + SwiGLU(FiLM_2(RMS(x)))",
+        why: [
+          "单一 Pre-RMSNorm 恒等残差高速路：砍掉中途冗余的 Post-Norm 与随机重投影层，让动作输出头的梯度可以通过 ∂x_L/∂x_1 = I 无阻尼直达空间主干与弹幕池。",
+          "推理参数进一步精简至 2.61M：砍掉自造的时空拼接融合 MLP 后，实机推理仅 2.61M（比 Yidhar v13 轻 40.5%），单帧延迟降至 CPU 5.70ms / GPU 4.32ms。"
+        ],
+        svg: `
+          <svg viewBox="0 0 760 230" class="w-full min-w-[640px] h-auto select-none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="temporal-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--muted-foreground)" />
+              </marker>
+            </defs>
+
+            <path d="M 176 90 L 176 42 L 352 42 L 352 88" fill="none" stroke="var(--muted-foreground)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#temporal-arrow)" />
+            <text x="264" y="34" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">Pre-Norm 残差 x + F1(x)</text>
+
+            <path d="M 378 90 L 378 42 L 584 42 L 584 88" fill="none" stroke="var(--primary)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#temporal-arrow)" />
+            <text x="481" y="34" text-anchor="middle" font-size="12" fill="var(--primary)">Pre-Norm 残差 x + F2(x)</text>
+
+            <rect x="14" y="72" width="138" height="96" rx="8" fill="var(--background)" stroke="var(--chart-1)" stroke-width="1.8" />
+            <text x="83" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">合流降维</text>
+            <text x="83" y="128" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--chart-1)">640D → 256D</text>
+            <text x="83" y="150" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">正交初始化 trunk_in</text>
+
+            <line x1="152" y1="120" x2="184" y2="120" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#temporal-arrow)" />
+
+            <rect x="186" y="72" width="176" height="96" rx="8" fill="var(--background)" stroke="var(--chart-1)" stroke-width="1.8" />
+            <text x="274" y="104" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">Block 1: 稠密前馈</text>
+            <text x="274" y="126" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--foreground)">Dense SwiGLU</text>
+            <text x="274" y="148" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">256→512→256 (+FiLM#1)</text>
+
+            <line x1="362" y1="120" x2="394" y2="120" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#temporal-arrow)" />
+
+            <rect x="396" y="72" width="182" height="96" rx="8" fill="var(--background)" stroke="var(--primary)" stroke-width="2.2" />
+            <text x="487" y="104" text-anchor="middle" font-size="13" font-weight="600" fill="var(--primary)">Block 2: 稠密前馈</text>
+            <text x="487" y="126" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--foreground)">Dense SwiGLU</text>
+            <text x="487" y="148" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">256→512→256 (+FiLM#2)</text>
+
+            <line x1="578" y1="120" x2="610" y2="120" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#temporal-arrow)" />
+
+            <rect x="612" y="72" width="134" height="96" rx="8" fill="var(--background)" stroke="var(--success)" stroke-width="1.8" />
+            <text x="679" y="104" text-anchor="middle" font-size="13" font-weight="600" fill="var(--success)">恒等残差直通</text>
+            <text x="679" y="127" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--foreground)">trunk [256D]</text>
+            <text x="679" y="149" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">零截断直入时序流</text>
+          </svg>
+        `
+      },
+      {
+        title: "第 4 层：单一残差流 Griffin 时序记忆核（连续物理凸组合校准版）",
+        subtitle: "零初始化加法注入 extra(96D) + 凸组合 (1-a_t) RG-LRU + 64帧全4头 MHA(RoPE base=256) + final_norm",
+        plain: "在同一条 256D 残差主干上，先把时序控制向量 extra[96D]（上帧已执行动作 + K≤4 在途队列）通过零初始化 extra_in 加法注入（x = trunk + extra_in(extra)），随后依次流经连续物理凸组合缩放 (1 - a_t) 的多尺度 RG-LRU、均衡频谱 RoPE(base=256) 的 64 帧全 4 头因果多头注意力（4Q/4KV）及 SwiGLU(384)，最后由全网唯一的末端 final_norm = RMSNorm(256) 输出严格单位均方根（RMS=1.0000）的 core [256D]。",
+        formula: "h_t = a_t ⊙ h_{t-1} + (1 - a_t) ⊙ i_t ⊙ W_x x_t   →   +MHA_64f(4Q/4KV, RoPE256) → +SwiGLU(384) → final_norm(256D)",
+        why: [
+          "连续物理直流守恒凸组合 (1 - a_t)：摒弃文本白噪声假设的 √(1-a²)，让 20 帧快战术通道与 4000 帧慢习惯通道的稳态直流增益恒等为 1.0x；15,694 帧超长真实对局实测原始 ||rglru_h|| 平稳保持在 2.83~3.51，快通道绝不会被慢通道淹没。",
+          "64 帧局部注意力频谱与全秩校准：RoPE base 设为 256.0（兼顾前 14 对高频帧表计数与后 18 对不回绕距离衰减），并采用完整 4Q/4KV 多头注意力消除单头 MQA 低秩瓶颈。",
+          "跨 TBPTT 分块零泄漏物理按键遮罩：LiveStateVNext 携带 key_keep_tail[B,4] 衔接跨块马尔可夫连续遮罩，实测块内与跨块 K=0..4 在途回看泄漏率均为 0.00%。"
+        ],
+        svg: `
+          <svg viewBox="0 0 760 228" class="w-full min-w-[640px] h-auto select-none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="s4-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--muted-foreground)" />
+              </marker>
+            </defs>
+
+            <line x1="20" y1="36" x2="736" y2="36" stroke="var(--primary)" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#s4-a)" />
+            <text x="380" y="24" text-anchor="middle" font-size="12" fill="var(--primary)">同一条不间断 256D Pre-RMSNorm 残差高速路 (trunk 当帧特征零延迟直达末端)</text>
+
+            <rect x="14" y="62" width="160" height="104" rx="8" fill="var(--background)" stroke="var(--chart-1)" stroke-width="1.8" />
+            <text x="94" y="92" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">加法注入 extra_in</text>
+            <text x="94" y="114" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">trunk + ZeroLin(RMS(96))</text>
+            <text x="94" y="136" text-anchor="middle" font-size="12" font-family="monospace" fill="var(--chart-1)">第0步 100% 恒等直通</text>
+            <text x="94" y="154" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">解耦 AdamW</text>
+
+            <line x1="174" y1="114" x2="198" y2="114" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#s4-a)" />
+
+            <rect x="200" y="62" width="180" height="104" rx="8" fill="var(--background)" stroke="var(--primary)" stroke-width="2.2" />
+            <text x="290" y="92" text-anchor="middle" font-size="13" font-weight="600" fill="var(--primary)">层A：凸组合 RG-LRU</text>
+            <text x="290" y="114" text-anchor="middle" font-size="12" fill="var(--foreground)">(1-a_t) 直流恒等 1.0x</text>
+            <text x="290" y="136" text-anchor="middle" font-size="12" font-family="monospace" fill="var(--muted-foreground)">15.7k帧 ||h||≈3.5 零挤压</text>
+            <text x="290" y="154" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">并行Scan / 实机O(1)</text>
+
+            <line x1="380" y1="114" x2="404" y2="114" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#s4-a)" />
+
+            <rect x="406" y="62" width="188" height="104" rx="8" fill="var(--background)" stroke="var(--primary)" stroke-width="2.2" />
+            <text x="500" y="92" text-anchor="middle" font-size="13" font-weight="600" fill="var(--primary)">层B+C：64f 4头MHA+FFN</text>
+            <text x="500" y="114" text-anchor="middle" font-size="12" fill="var(--foreground)">4Q/4KV 全秩 · RoPE(256)</text>
+            <text x="500" y="136" text-anchor="middle" font-size="12" font-family="monospace" fill="var(--muted-foreground)">+ Pre-Norm SwiGLU(384)</text>
+            <text x="500" y="154" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">64KB 环形 KV 缓存</text>
+
+            <line x1="594" y1="114" x2="618" y2="114" stroke="var(--muted-foreground)" stroke-width="1.8" marker-end="url(#s4-a)" />
+
+            <rect x="620" y="62" width="126" height="104" rx="8" fill="var(--background)" stroke="var(--success)" stroke-width="2.0" />
+            <text x="683" y="94" text-anchor="middle" font-size="13" font-weight="600" fill="var(--success)">final_norm</text>
+            <text x="683" y="118" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--foreground)">RMSNorm(256)</text>
+            <text x="683" y="142" text-anchor="middle" font-size="13" font-weight="700" font-family="monospace" fill="var(--success)">core [256D]</text>
+            <text x="683" y="158" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">RMS 恒定 1.00</text>
+          </svg>
+        `
+      },
+      {
+        title: "第 5 层：三路统一收束 hold 动作输出树",
+        subtitle: "直键、必杀轻重、双击冲刺三路彻底解耦不串味，最后一拍全部汇入 hold 原生打通必杀蓄力与长雾化前冲",
+        plain: "先由根节点①意图头 h_intent(9) 选择走哪条路：路 1（intent=0 普通直键，含 6D/4D/八向飞翔/体术蓄力）依次选②摇杆方向 h_dir(9) 与③普通按键开关 h_btn(6)；路 2（intent∈{1,2,3,4,8} 必杀搓招）直接走独立的④必杀轻重头 h_trig(B 还是 C 二选一)；路 3（intent∈{6,7} 双击 66/44 零耗灵空冲与地面雾化）无需选键直接贯通。最终三条路在最后一拍统一汇入⑤保持时长头 h_hold(1~4帧)，构成完整的按键操作。",
+        formula: "∑_{2352动作} P(a|s) = 1.0：P(intent) × [ 直键: P(dir)P(btn|dir) | 必杀: P(trig|intent) | 冲刺: 1 ] × P(hold | intent, 末拍dir, 末拍btn)",
+        why: [
+          "单源控制器 100% 闭环对齐与无计时器蓄力防抖：离线标签与在线 60fps 发键共用同一个 MacroExecutorVNext 与 6 触发器反射打断，排空对齐率严格 100.00%；蓄力续按采用 suika.pat 观测真值白名单（K=0..4 全状态 0.00% 误锁）与采样/评估共享的 Logits 滞回门控（≥ 0.55 防随机断触，PPO 概率 100.00% 同构）。",
+          "精确自回归极大似然 BC == -evaluate_actions：BC 损失严格按单决策帧联合负对数似然 -log π(a_t|s_t) 统一求期望（消除 6 倍按键梯度缩水、500 倍稀有必杀尖峰与 card_pos_weight=2.0 先验偏置），实测全部 2,352 个叶节点 ∑P = 1.0 ± 3.6e-7，BC 损失与 PPO -evaluate_actions 误差为 0.0e+00。"
+        ],
+        svg: `
+          <svg viewBox="0 0 760 272" class="w-full min-w-[640px] h-auto select-none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="s5-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--chart-5)" />
+              </marker>
+              <marker id="s5-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--muted-foreground)" />
+              </marker>
+            </defs>
+
+            <!-- Root: Intent Head on Left -->
+            <rect x="14" y="88" width="146" height="96" rx="8" fill="var(--background)" stroke="var(--chart-5)" stroke-width="2.2" />
+            <text x="87" y="116" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">① 意图头 intent</text>
+            <text x="87" y="138" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">0直键 / 5种必杀</text>
+            <text x="87" y="156" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">66前冲 / 44后撤</text>
+            <text x="87" y="174" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--chart-5)">256D → 9类</text>
+
+            <!-- Branch 1 (Top): Direct Key dir -> btn -->
+            <path d="M 160 112 L 186 112 L 186 52 L 212 52" fill="none" stroke="var(--chart-5)" stroke-width="1.8" marker-end="url(#s5-a)" />
+            <rect x="214" y="16" width="148" height="72" rx="7" fill="var(--background)" stroke="var(--chart-5)" stroke-width="1.8" />
+            <text x="288" y="40" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">路1A：② 方向头 dir</text>
+            <text x="288" y="59" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">仅 intent=0 直键</text>
+            <text x="288" y="76" text-anchor="middle" font-size="12" font-family="monospace" fill="var(--chart-5)">256D → 9向</text>
+
+            <line x1="362" y1="52" x2="388" y2="52" stroke="var(--chart-5)" stroke-width="1.8" marker-end="url(#s5-a)" />
+
+            <rect x="390" y="16" width="166" height="72" rx="7" fill="var(--background)" stroke="var(--chart-5)" stroke-width="1.8" />
+            <text x="473" y="40" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">路1B：③ 按键头 btn</text>
+            <text x="473" y="59" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">A/B/C/D(6D飞翔)/切/符</text>
+            <text x="473" y="76" text-anchor="middle" font-size="12" font-family="monospace" fill="var(--chart-5)">265→128→6键</text>
+
+            <!-- Branch 2 (Middle): Dedicated Skill B/C Trigger -->
+            <line x1="160" y1="136" x2="258" y2="136" stroke="var(--chart-5)" stroke-width="1.8" marker-end="url(#s5-a)" />
+            <rect x="260" y="102" width="250" height="68" rx="7" fill="var(--background)" stroke="var(--primary)" stroke-width="2.0" />
+            <text x="385" y="126" text-anchor="middle" font-size="13" font-weight="600" fill="var(--primary)">路2：④ 必杀轻重头 trig (专属解耦)</text>
+            <text x="385" y="145" text-anchor="middle" font-size="12" fill="var(--foreground)">236 / 623 / 214 / 22 / 421 → B 或 C 二选一</text>
+            <text x="385" y="161" text-anchor="middle" font-size="12" font-family="monospace" fill="var(--muted-foreground)">265→64→2类</text>
+
+            <!-- Branch 3 (Bottom): 66 / 44 Dash -->
+            <path d="M 160 160 L 186 160 L 186 218 L 258 218" fill="none" stroke="var(--chart-5)" stroke-width="1.8" marker-end="url(#s5-a)" />
+            <rect x="260" y="188" width="250" height="60" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1.6" />
+            <text x="385" y="213" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">路3：双击 66 / 44 冲刺宏 (零按键消耗)</text>
+            <text x="385" y="233" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">零灵力空冲 Air Dash / 地面黑雾冲刺 / 后撤</text>
+
+            <!-- All 3 Branches Converge on Right: Universal Hold Head -->
+            <path d="M 556 52 L 578 52 L 578 112 L 594 112" fill="none" stroke="var(--success)" stroke-width="1.9" marker-end="url(#s5-m)" />
+            <line x1="510" y1="136" x2="594" y2="136" stroke="var(--success)" stroke-width="1.9" marker-end="url(#s5-m)" />
+            <path d="M 510 218 L 578 218 L 578 160 L 594 160" fill="none" stroke="var(--success)" stroke-width="1.9" marker-end="url(#s5-m)" />
+
+            <rect x="596" y="76" width="150" height="120" rx="8" fill="var(--background)" stroke="var(--success)" stroke-width="2.2" />
+            <text x="671" y="106" text-anchor="middle" font-size="13" font-weight="700" fill="var(--success)">⑤ 统一时长 hold</text>
+            <text x="671" y="128" text-anchor="middle" font-size="12" fill="var(--foreground)">三路末拍全部汇入</text>
+            <text x="671" y="147" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">直键/必杀蓄力/长冲</text>
+            <text x="671" y="166" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">统一保持 1/2/3/4 帧</text>
+            <text x="671" y="185" text-anchor="middle" font-size="12" font-family="monospace" fill="var(--success)">280→128→4档</text>
+          </svg>
+        `
+      }
+    ];
+
+    const BRANCHES = {
+      film: {
+        title: "支线 A：DualFiLM 分支内自适应归一化调制（DiT AdaRMSNorm 结构）",
+        plain: "遵循 Peebles & Xie (ICCV 2023 DiT) 与 Xiong et al. (ICML 2020 Pre-LN)：DualFiLM 严格作用在每个残差分支内部的 RMSNorm 之后、非线性变换之前 x_{l+1} = x_l + F_l(FiLM_l(RMSNorm(x_l)))，绝不打断外层恒等残差主干流，同时让天气与 14 对手角色动态调制每一层空间特征提取。",
+        formula: "原版 DiT adaLN-Zero 分支内调制：x_{l+1} = x_l + F_l( RMSNorm(x_l) ⊙ (1 + γ_w + γ_o) + (β_w + β_o) )",
+        points: [
+          "3 个 AdaRMSNorm 调制点：① Query 向量 RMSNorm 后（SiLU 前）、② 空间主干 Block 1 (SwiGLU) 分支内 RMSNorm 后、③ 空间主干 Block 2 (SwiGLU) 分支内 RMSNorm 后。",
+          "相对晴天差分：晴天无天气时 Δw 严格等于 0，γ_weather = β_weather = 0；进入特殊天气才产生非零通道缩放。",
+          "14 对手条件分支：零初始化的对手角色 FiLM 参数表，针对西瓜对阵 14 个不同对手角色提供专属通道调制。"
+        ],
+        svg: `
+          <svg viewBox="0 0 760 220" class="w-full min-w-[640px] h-auto select-none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="bf-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--chart-4)" />
+              </marker>
+            </defs>
+            <!-- Muted Spine Row -->
+            <rect x="20" y="138" width="120" height="56" rx="7" fill="var(--background)" stroke="var(--border)" opacity="0.65" />
+            <text x="80" y="170" text-anchor="middle" font-size="13" fill="var(--muted-foreground)">1. 5路 Stems</text>
+
+            <rect x="168" y="138" width="136" height="56" rx="7" fill="var(--background)" stroke="var(--chart-4)" stroke-width="2.2" />
+            <text x="236" y="162" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">2. Query (256D)</text>
+            <text x="236" y="182" text-anchor="middle" font-size="12" fill="var(--chart-4)">★ 注入点 #0</text>
+
+            <rect x="332" y="138" width="136" height="56" rx="7" fill="var(--background)" stroke="var(--chart-4)" stroke-width="2.2" />
+            <text x="400" y="162" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">3A. Block1 SwiGLU</text>
+            <text x="400" y="182" text-anchor="middle" font-size="12" fill="var(--chart-4)">★ 注入点 #1</text>
+
+            <rect x="496" y="138" width="144" height="56" rx="7" fill="var(--background)" stroke="var(--chart-4)" stroke-width="2.2" />
+            <text x="568" y="162" text-anchor="middle" font-size="13" font-weight="600" fill="var(--foreground)">3B. Block2 SwiGLU</text>
+            <text x="568" y="182" text-anchor="middle" font-size="12" fill="var(--chart-4)">★ 注入点 #2</text>
+
+            <rect x="664" y="138" width="80" height="56" rx="7" fill="var(--background)" stroke="var(--border)" opacity="0.65" />
+            <text x="704" y="170" text-anchor="middle" font-size="13" fill="var(--muted-foreground)">4~5层</text>
+
+            <!-- Highlighted DualFiLM Box on Top -->
+            <rect x="168" y="20" width="472" height="64" rx="8" fill="var(--background)" stroke="var(--chart-4)" stroke-width="2.2" />
+            <text x="404" y="47" text-anchor="middle" font-size="14" font-weight="600" fill="var(--chart-4)">DualFiLM 生成器：天气差分 Δw (64D) + 对手角色 ID → 3 组 (γ, β) ∈ R^256</text>
+            <text x="404" y="69" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--muted-foreground)">130.6K 参数 · 零初始化起步</text>
+
+            <line x1="236" y1="84" x2="236" y2="136" stroke="var(--chart-4)" stroke-width="2.0" marker-end="url(#bf-a)" />
+            <line x1="400" y1="84" x2="400" y2="136" stroke="var(--chart-4)" stroke-width="2.0" marker-end="url(#bf-a)" />
+            <line x1="568" y1="84" x2="568" y2="136" stroke="var(--chart-4)" stroke-width="2.0" marker-end="url(#bf-a)" />
+          </svg>
+        `
+      },
+      train: {
+        title: "支线 B：仅训练期监督分支（HL-Gauss 分布价值网络 Critic + 5 个 BC 辅助监督头）",
+        plain: "这两个分支仅在训练阶段用于计算损失函数，实机 60fps 推理部署时完全剥离（共节省 53.6 万参数，推理零计算开销）：Critic 在强化学习阶段估算完整视野下的状态价值分布 V(s)；5 个 BC 辅助头在监督预训练阶段强化主干的帧数表与弹道提前量表征。",
+        formula: "HL-Gauss Critic: detach(5路Stems 448D + core 256D + 敌弹池 256D + 己方与可破坏物池 128D) = 1088D → 256 → 256 → 81个价值概率桶 [-5,+5]",
+        points: [
+          "HL-Gauss [-5.0, +5.0] 81桶完整视野 Critic（367K 参数，仅强化学习用）：同时读取敌方弹幕与己方陷阱/敌方人偶要石池，放宽至 ±5.0 兼容进攻奖励塑形零截断，所有输入强制 .detach() 截断梯度（实测主干梯度泄漏为 0.0）。",
+          "5 个边界安全 BC 辅助头（169K 参数，仅模仿学习用）：包含敌弹撞击倒计时（h_bullet）与 +8f/+15f 对手动作、+20f 风险、+60f 血差，内置 ignore_index=-1 与回合末尾掩码，训练完直接剥离。",
+          "正统解耦 FP32 主权重 AdamW（彻底淘汰 Muon）：全部 Embedding 表严格排除出权重衰减以保护长尾稀有动作 ID，betas=(0.9, 0.999) 从 BC 到 PPO 全程贯通零切换断层，并支持 PPO 阶段对 DualFiLM/Stems 施加 0.2x 阻尼学习率。"
+        ],
+        svg: `
+          <svg viewBox="0 0 760 220" class="w-full min-w-[640px] h-auto select-none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="bt-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--chart-3)" />
+              </marker>
+            </defs>
+            <rect x="24" y="34" width="250" height="152" rx="8" fill="var(--background)" stroke="var(--primary)" stroke-width="1.8" />
+            <text x="149" y="72" text-anchor="middle" font-size="14" font-weight="600" fill="var(--foreground)">实机保留的推理主干</text>
+            <text x="149" y="100" text-anchor="middle" font-size="13" font-family="monospace" fill="var(--primary)">2,613,278 参数 (83.0%)</text>
+            <text x="149" y="128" text-anchor="middle" font-size="13" fill="var(--muted-foreground)">Stems → Query/弹幕池 → 2×SwiGLU</text>
+            <text x="149" y="150" text-anchor="middle" font-size="13" fill="var(--muted-foreground)">→ Griffin时序 → 三路统一hold树</text>
+
+            <!-- Detached dashed lines -->
+            <line x1="274" y1="74" x2="388" y2="74" stroke="var(--chart-3)" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#bt-a)" />
+            <text x="331" y="64" text-anchor="middle" font-size="12" font-family="monospace" fill="var(--chart-3)">.detach() 零反传</text>
+
+            <line x1="274" y1="150" x2="388" y2="150" stroke="var(--muted-foreground)" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#bt-a)" />
+            <text x="331" y="140" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">仅 BC 期监督</text>
+
+            <rect x="390" y="34" width="346" height="68" rx="8" fill="var(--background)" stroke="var(--chart-3)" stroke-width="2.0" stroke-dasharray="5 3" />
+            <text x="563" y="60" text-anchor="middle" font-size="14" font-weight="600" fill="var(--chart-3)">HL-Gauss [-5,+5] 81桶 Critic (367K, 推理剥离)</text>
+            <text x="563" y="84" text-anchor="middle" font-size="13" fill="var(--muted-foreground)">仅在 PPO/IQL 阶段估算完整视野价值分布，绝不污染主干权重</text>
+
+            <rect x="390" y="118" width="346" height="68" rx="8" fill="var(--background)" stroke="var(--border)" stroke-width="1.6" stroke-dasharray="5 3" />
+            <text x="563" y="144" text-anchor="middle" font-size="14" font-weight="600" fill="var(--foreground)">5 个 BC 辅助监督头 (169K, 推理剥离)</text>
+            <text x="563" y="168" text-anchor="middle" font-size="13" fill="var(--muted-foreground)">预测弹幕撞击倒计时 + 8f/15f 对手动作 + 20f 风险 + 60f 血差</text>
+          </svg>
+        `
+      }
+    };
+
+    const PARAMS = [
+      { name: "第4层 B+C：64帧 4头 MHA (RoPE256) + 时序 SwiGLU + final_norm", count: "557,824", pct: 17.7, color: "var(--primary)", live: true },
+      { name: "第3层 Block 1：空间稠密 SwiGLU 主干", count: "393,472", pct: 12.5, color: "var(--chart-1)", live: true },
+      { name: "第3层 Block 2：空间稠密 SwiGLU 主干", count: "393,472", pct: 12.5, color: "var(--chart-1)", live: true },
+      { name: "支线 B2：HL-Gauss [-5,+5] 81桶 Critic (实机不加载)", count: "366,993", pct: 11.7, color: "var(--chart-3)", live: false },
+      { name: "第4层 A：连续物理凸组合 RG-LRU + 零初始化 extra_in", count: "354,144", pct: 11.2, color: "var(--primary)", live: true },
+      { name: "第1层 + 支线 A：5路 Stems + Embedding + DualFiLM", count: "293,664", pct: 9.3, color: "var(--chart-4)", live: true },
+      { name: "第2+3层连接：5路 Query 投影 (448→256) + trunk_in", count: "279,296", pct: 8.9, color: "var(--chart-1)", live: true },
+      { name: "第2层：双零特效弹幕池注意力 (SA + CA + Norms)", count: "248,320", pct: 7.9, color: "var(--chart-2)", live: true },
+      { name: "支线 B1：5个 BC 训练辅助头 (含弹道倒计时, 实机不加载)", count: "168,608", pct: 5.4, color: "var(--muted-foreground)", live: false },
+      { name: "第5层：三路统一收束 hold 动作输出树 (5子头)", count: "93,086", pct: 3.0, color: "var(--chart-5)", live: true }
+    ];
+
+    // Render Step Walkthrough
+    let currentStep = 0;
+    const stepBtns = document.querySelectorAll(".step-item");
+    const stepTitle = document.getElementById("stepTitle");
+    const stepSubtitle = document.getElementById("stepSubtitle");
+    const stepSvgWrap = document.getElementById("stepSvgWrap");
+    const stepPlain = document.getElementById("stepPlain");
+    const stepFormula = document.getElementById("stepFormula");
+    const stepWhy = document.getElementById("stepWhy");
+    const prevBtn = document.getElementById("prevStepBtn");
+    const nextBtn = document.getElementById("nextStepBtn");
+
+    function renderStep(idx) {
+      currentStep = Math.max(0, Math.min(STEPS.length - 1, idx));
+      const s = STEPS[currentStep];
+      stepBtns.forEach((b, i) => b.setAttribute("aria-current", i === currentStep ? "step" : "false"));
+      stepTitle.textContent = s.title;
+      stepSubtitle.textContent = s.subtitle;
+      stepSvgWrap.innerHTML = s.svg;
+      stepPlain.textContent = s.plain;
+      stepFormula.textContent = s.formula;
+      stepWhy.innerHTML = s.why.map(item => `<li>${item}</li>`).join("");
+      prevBtn.disabled = currentStep === 0;
+      nextBtn.disabled = currentStep === STEPS.length - 1;
+    }
+
+    stepBtns.forEach(btn => btn.addEventListener("click", () => renderStep(Number(btn.dataset.step))));
+    prevBtn.addEventListener("click", () => renderStep(currentStep - 1));
+    nextBtn.addEventListener("click", () => renderStep(currentStep + 1));
+
+    // Render Side Branches
+    const branchTabs = document.querySelectorAll(".branch-tab");
+    const branchSvgWrap = document.getElementById("branchSvgWrap");
+    const branchTitle = document.getElementById("branchTitle");
+    const branchPlain = document.getElementById("branchPlain");
+    const branchFormula = document.getElementById("branchFormula");
+    const branchPoints = document.getElementById("branchPoints");
+
+    function renderBranch(key) {
+      const b = BRANCHES[key];
+      if (!b) return;
+      branchTabs.forEach(t => {
+        const active = t.dataset.branch === key;
+        t.setAttribute("aria-selected", active ? "true" : "false");
+        t.classList.toggle("text-[var(--muted-foreground)]", !active);
+      });
+      branchSvgWrap.innerHTML = b.svg;
+      branchTitle.textContent = b.title;
+      branchPlain.textContent = b.plain;
+      branchFormula.textContent = b.formula;
+      branchPoints.innerHTML = b.points.map(p => `<li>${p}</li>`).join("");
+    }
+
+    branchTabs.forEach(t => t.addEventListener("click", () => renderBranch(t.dataset.branch)));
+
+    // Render Parameter Table
+    const paramTable = document.getElementById("paramTable");
+    PARAMS.forEach(p => {
+      const row = document.createElement("div");
+      row.className = "space-y-1";
+      row.innerHTML = `
+        <div class="flex items-baseline justify-between gap-2 text-sm">
+          <span class="text-[var(--foreground)] truncate">${p.name}</span>
+          <span class="font-mono tabular text-[13px] text-[var(--muted-foreground)] shrink-0">${p.count} (${p.pct}%)</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-[var(--background)] overflow-hidden">
+          <div class="h-full rounded-full" style="width:${Math.min(100, p.pct * 4.2)}%; background:${p.color}; opacity:${p.live ? 1 : 0.45}"></div>
+        </div>
+      `;
+      paramTable.appendChild(row);
+    });
+
+    // Top-Level View Switching
+    const viewTabs = document.querySelectorAll(".tab-item");
+    const views = {
+      steps: document.getElementById("view-steps"),
+      branches: document.getElementById("view-branches"),
+      overview: document.getElementById("view-overview")
+    };
+    let activeView = "steps";
+
+    function setView(v) {
+      activeView = v;
+      viewTabs.forEach(t => {
+        const on = t.dataset.view === v;
+        t.setAttribute("aria-selected", on ? "true" : "false");
+        t.classList.toggle("text-[var(--muted-foreground)]", !on);
+      });
+      Object.entries(views).forEach(([k, el]) => el.classList.toggle("hidden", k !== v));
+    }
+
+    viewTabs.forEach(t => t.addEventListener("click", () => setView(t.dataset.view)));
+
+    // Keyboard Left/Right navigation in Step view
+    window.addEventListener("keydown", e => {
+      if (activeView !== "steps" || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === "ArrowRight" && currentStep < STEPS.length - 1) renderStep(currentStep + 1);
+      else if (e.key === "ArrowLeft" && currentStep > 0) renderStep(currentStep - 1);
+    });
+
+    renderStep(0);
+    renderBranch("film");
+  </script>
+</body>
+</html>

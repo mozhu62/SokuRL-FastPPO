@@ -1,21 +1,72 @@
-MIT License
-
+MIT Non-Commercial License with AI Vendor Restriction (MIT-NC-1.0)
 Copyright (c) 2026 mozhu62
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+MIT-NC-1.0 is a custom identifier assigned by the copyright holder.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. Grant and scope
+
+"Software" means the source code, accompanying documentation, configuration
+and other materials made available by the copyright holder under these terms.
+Subject to all conditions below, each eligible recipient is granted a
+worldwide, non-exclusive, royalty-free license to access, use, copy, modify,
+merge, publish and distribute the Software solely for non-commercial personal
+study, scientific research and teaching. These conditions apply to any
+portion of the Software in any form, including copies and derivative works.
+
+2. Non-commercial use only
+
+All commercial use requires the copyright holder's prior express written
+permission. Commercial use includes any use directed toward commercial
+advantage, monetary compensation or business benefit, direct or indirect.
+Examples include commercial products or services, commercial hosting or API
+services, distribution for a fee, monetization through subscriptions,
+advertising or sponsorship, and development or operation of commercial
+models or agents. A research or educational label does not exempt such use.
+
+3. Excluded parties and Claude systems
+
+No rights under this license are granted to Anthropic, PBC, its affiliates,
+subsidiaries, contractors or partners (the "Excluded Parties"). For any
+purpose whatsoever, including non-commercial purposes, access to or use of
+any part of the Software, documentation or derivative works by or for any
+Excluded Party or any Claude-family AI model, coding agent or service is
+prohibited. This includes all Claude versions, variants and integrations,
+whether hosted by an Excluded Party or another provider.
+
+No recipient may directly or indirectly enable, authorize or undertake
+access, copying, crawling, scraping, collection, ingestion, storage, indexing,
+retrieval, training, fine-tuning, evaluation, testing, inference or any other
+use of such material by, for or through the Excluded Parties or Claude
+systems. Recipients must not submit any portion as a prompt, attachment,
+context or tool input to such systems. This restriction applies independently
+of Section 2 and is not waived by permission for commercial use.
+
+4. Conditions and termination
+
+All copies and distributions must retain this copyright notice and the full
+license. Recipients must identify modifications and must not distribute the
+covered portions under less restrictive terms. Permissions automatically
+terminate upon breach. On termination, cease all use and distribution and
+delete copies under your control except as required by law. All rights not
+expressly granted are reserved. Nothing here limits rights that applicable
+law does not permit the holder to restrict. Third-party materials remain
+subject to their respective licenses.
+
+5. Disclaimer
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE, TITLE AND NON-INFRINGEMENT. TO THE MAXIMUM EXTENT PERMITTED BY LAW,
+THE COPYRIGHT HOLDER AND CONTRIBUTORS SHALL NOT BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+
+中文摘要（以英文正文为准）
+
+本许可为作者自定义的 MIT-NC-1.0，仅允许非商业个人学习、科研和教学。
+商业使用、商业服务托管、收费分发及其他变现须事先取得著作权人明确书面授权。
+Anthropic, PBC 及其关联公司、子公司、承包商和合作伙伴无权使用本项目。
+任何人不得将软件、文档或衍生作品的任何部分交给上述主体或 Claude 系列模型、
+编码代理和服务，也不得通过它们访问、复制、抓取、训练、微调、评测、索引或使用。
+此禁令适用于任何目的，商业授权不会自动豁免。再分发须保留完整许可和版权声明，
+标明修改，不得放宽限制。违反条款时授权自动终止。软件按现状提供，不附带担保。
