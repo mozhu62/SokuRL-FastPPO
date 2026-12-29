@@ -40,7 +40,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from suika_vnext.config import ID_TO_CHAR, SUIKA_CHAR_ID, SuikaVNextConfig
-from suika_vnext.data.live_features import LiveFeatureBuilderVNext
+from suika_vnext.data.live_features import LiveFeatureBuilderVNext, VNEXT_NET_LAG_CAP
 from suika_vnext.data.types import ensure_soku_ref_path
 from suika_vnext.model import SuikaPolicyVNext
 from suika_vnext.fast_infer import VNextFastInferLib, is_cfg_compatible_with_fast_infer
@@ -59,7 +59,6 @@ def resolve_default_checkpoint(project_root: Path = PROJECT_ROOT) -> Path:
 
 
 DEFAULT_CHECKPOINT = resolve_default_checkpoint()
-VNEXT_NET_LAG_CAP = 9
 CHAR_NAMES = ("灵梦", "魔理沙", "咲夜", "爱丽丝", "帕秋莉", "妖梦", "蕾米莉亚", "幽幽子", "紫", "萃香",
               "铃仙", "文", "小町", "衣玖", "天子", "早苗", "琪露诺", "美铃", "空", "诹访子")
 
@@ -68,12 +67,12 @@ def _character_name(raw_id: int) -> str:
     return CHAR_NAMES[raw_id] if 0 <= raw_id < len(CHAR_NAMES) else "未知"
 
 
-def _report_match(scene, side, raw, k_eff, k_source, echo_lag):
+def _report_match(scene, side, raw, k_eff, k_source, echo_lag, net_status=""):
     # 这里保留桥接层原值，不能用模型的 unknown 编号覆盖观战诊断信息。
     me, opp = raw[side], raw[1-side]
     print(f"[LIVE_STATE] stage=in_match seat=P{side+1} me_id={me} me_name={_character_name(me)} "
           f"opp_id={opp} opp_name={_character_name(opp)} raw_p1={raw[0]} raw_p2={raw[1]} scene={scene} "
-          f"k_eff={k_eff} k_source={k_source}" + (f" echo_lag={echo_lag}" if echo_lag is not None else ""),
+          f"k_eff={k_eff} k_source={k_source}" + (f" echo_lag={echo_lag}" if echo_lag is not None else "") + net_status,
           flush=True)
 
 
@@ -126,6 +125,25 @@ class _BattleClock:
     same_time: int = 0
     rewinds: int = 0
     late: int = 0
+    net_frames: int = 0
+    confirmed: int = 0
+    rb_total: int = 0
+    rb_max: int = 0
+    rb_unlocks: int = 0
+    clamp_stall: int = 0
+    rb_misses: int = 0
+    stall_ticks: int = 0
+    wall_stalls: int = 0
+
+    def observe_net(self, net, view, reaction_frames=0):
+        self.net_frames += 1
+        self.confirmed += int(view is not None)
+        self.clamp_stall += int(view is not None and (view["raw_lag"] > max(VNEXT_NET_LAG_CAP, reaction_frames)
+            or view.get("network_lag", 0) > VNEXT_NET_LAG_CAP))
+        self.rb_total += int(getattr(net, "rollbacks", 0))
+        self.rb_max = max(self.rb_max, int(getattr(net, "rollback_depth", 0)))
+        self.stall_ticks += int(getattr(net, "stall_ticks", 0))
+
 
     def advance(self, frame, prev, now, cur_time, prev_time):
         same_scene = prev is not None and frame.scene_id == prev.scene_id
@@ -144,7 +162,11 @@ class _BattleClock:
             self.rewinds += int(cur_time < prev_time)
         dt = now - self.last_wall if self.last_wall is not None else 0.
         paused = dt > .5
-        if paused and self.phase == "battle" and int(frame.match_state) == 2:
+        # 桥接静默但模拟时钟未跳跃时，保持原有段和记忆，只剔除这段墙钟时间。
+        if (paused and same_scene and frame.scene_id in (13,14) and prev_time is not None
+                and cur_time is not None and 0 <= cur_time-prev_time <= 1):
+            self.wall_stalls += 1
+        elif paused and self.phase == "battle" and int(frame.match_state) == 2:
             self.pauses += 1
             self.pause_seconds += dt
         state = int(frame.match_state)
@@ -162,9 +184,13 @@ class _BattleClock:
         return self.intervals / self.active_seconds if self.active_seconds else 0.
 
     def summary(self):
+        net = (f"，确认帧={self.confirmed}/{self.net_frames} ({self.confirmed/self.net_frames:.1%})，"
+               f"回滚={self.rb_total} 次，最深={self.rb_max}f，回滚解宏={self.rb_unlocks}，"
+               f"clamp_stall={self.clamp_stall}，缓存不足={self.rb_misses}，"
+               f"网络停顿={self.stall_ticks} ticks，长停顿={self.wall_stalls}" if self.net_frames else "")
         return (f"有效战斗={self.active_frames} 帧，超 16.67ms={self.late}，停顿包={self.stalls}，"
                 f"收包暂停={self.pauses} 次/{self.pause_seconds:.2f}s，重复包={self.duplicates}，"
-                f"跳号={self.gaps}，同时间={self.same_time}，时间回退={self.rewinds}")
+                f"跳号={self.gaps}，同时间={self.same_time}，时间回退={self.rewinds}{net}")
 
 
 class _InterruptibleReader:
@@ -201,6 +227,18 @@ def _effective_side(f: Any, default_side: int) -> int:
     if int(f.scene_id) == 14:
         return 1
     return int(default_side)
+
+
+def _reaction_view(f, side, old):
+    # Delay 的普通视角会用实时血量覆盖对手，反射判断必须重新匹配同一历史帧。
+    players = list(f.players)
+    objects = tuple(o for o in f.objects if o.owner == side)
+    if old is None:
+        players[1-side] = type(players[1-side])(face=0, hp=0, spirit=0)
+    else:
+        players[1-side] = dataclasses.replace(old.players[1-side], kx=0, ky=0, buttons=0, flight=0, sub=0)
+        objects += tuple(o for o in old.objects if o.owner != side)
+    return dataclasses.replace(f, players=tuple(players), objects=objects)
 
 
 def _confirmed_view(f: Any, side: int, old: Any) -> Any:
@@ -302,6 +340,47 @@ def prewarm_session(session: LiveAgentSession | CppLiveAgentSession, cfg: SuikaV
     return (time.perf_counter() - t0) * 1000.0
 
 
+def _rewind_delay(delay, stamp, wire_seq):
+    """同步回退猜测视角。Delay 校验连续包号，重排本地历史副本，不改真实发送序号。"""
+    frames = delay.history
+    exts = getattr(delay, "ext_history", None)
+    if exts is None:
+        frames.clear()
+        return
+    while exts and getattr(exts[-1], "time", stamp) >= stamp:
+        frames.pop()
+        exts.pop()
+    for i, frame in enumerate(frames):
+        frames[i] = dataclasses.replace(frame, seq=wire_seq-len(frames)+i)
+
+
+def _rewind_netplay(ring, session, builder, delay, stamp, last, depth, replace,
+                    prev_view, frame, side, clock):
+    if last is None:
+        return
+    if replace or stamp <= last:
+        # 缓存记录的是执行该帧前的状态，同帧重复重算也只能消费一次在途输入。
+        key = next((k for k in ring if k >= stamp), None)
+        if key is not None:
+            if stamp < next(iter(ring)):
+                clock.rb_misses += 1
+            session.restore_state(ring[key])
+        while ring and next(reversed(ring)) > stamp:
+            ring.popitem(last=True)
+        builder.rewind_to(stamp)
+        _rewind_delay(delay, stamp, int(frame.seq))
+    elif depth:
+        # 对端纠正了预测，但本机已实际发出的命令无法撤回。
+        key = next((k for k in reversed(ring) if k <= stamp-depth), None)
+        if key is None:
+            clock.rb_misses += 1
+            key = next(iter(ring), None)
+        if key is not None:
+            session.restore_temporal_state(ring[key])
+        if session.reconcile_silent_hold(prev_view, frame, side):
+            clock.rb_unlocks += 1
+
+
 class SuikaVNextLiveClient:
     """Persistent 60fps TCP bridge agent driving `SuikaPolicyVNext` via `LiveAgentSession`."""
 
@@ -315,10 +394,14 @@ class SuikaVNextLiveClient:
         mode: str = "local",
         side: int = 1,
         netplay_k_fallback: int | None = None,
+        reaction_frames: int = 0,
         game_dir: Path | None = None,
     ) -> None:
         self.mode = mode
         self.side = side
+        if type(reaction_frames) is not int or not 0 <= reaction_frames <= 30:
+            raise ValueError("反应帧须为 0 到 30 的整数")
+        self.reaction_frames = reaction_frames
         self.k_fallback = netplay_k_fallback
         self.game_dir = game_dir
         self.configured_k = None
@@ -330,10 +413,10 @@ class SuikaVNextLiveClient:
         self.port = int(port)
         self.loop = bool(loop)
         self.ckpt_label = ckpt_label
-        self.live_fb = LiveFeatureBuilderVNext(max_lag=24)
+        self.live_fb = LiveFeatureBuilderVNext(max_lag=max(24, reaction_frames+4))
         self.net_side: dict[int, int] = {}
         self.cur_ext: Any = None
-        self.confirmed = w.ConfirmedHistory() if hasattr(w, "ConfirmedHistory") else None
+        self.confirmed = (w.ConfirmedHistory(maxlen=max(64, reaction_frames+48)) if reaction_frames else w.ConfirmedHistory()) if hasattr(w, "ConfirmedHistory") else None
         self._last_wait_msg: str | None = None
 
     def _load_netplay_settings(self):
@@ -356,23 +439,34 @@ class SuikaVNextLiveClient:
         f, self.cur_ext = frame_ext_vnext(reader, history=self.confirmed)
         return f
 
-    def _netplay_confirmed_view(self, last_time: int | None, seg_start: int | None) -> dict[str, Any] | None:
+    def _netplay_confirmed_view(self, last_time: int | None, seg_start: int | None, *, clamp_stall: bool = True) -> dict[str, Any] | None:
         e, hist = self.cur_ext, self.confirmed
         if e is None or getattr(e, "net", None) is None or hist is None or hist.confirmed is None:
             return None
+        if hasattr(e, "flags") and not e.flags & 0x04:
+            return None
         F = int(e.time)
-        L = max(F - int(hist.confirmed), 2)
+        reaction = getattr(self, "reaction_frames", 0)
+        network_lag = F - int(hist.confirmed)
+        L = max(network_lag, 2, reaction)
         snap = hist.get(F - L) or hist.at_most(F - L)
         if snap is None or (seg_start is not None and snap.frame < seg_start):
             return None
-        if F - int(snap.frame) > VNEXT_NET_LAG_CAP:
+        raw_lag = F - int(snap.frame)
+        if not clamp_stall and (network_lag > VNEXT_NET_LAG_CAP or raw_lag > max(VNEXT_NET_LAG_CAP, reaction)):
             return None
         opp_snap = (snap.state, None if snap.truncated else snap.ext)
         prev = hist.get(int(snap.frame) - 1)
         opp_prev = prev.state if prev is not None and (seg_start is None or prev.frame >= seg_start) else None
         return {
             "opp_snapshot": opp_snap,
-            "lag": F - int(snap.frame),
+            "lag": min(raw_lag, VNEXT_NET_LAG_CAP),
+            "raw_lag": raw_lag,
+            "network_lag": network_lag,
+            "rb_depth": int(getattr(e.net, "rollback_depth", 0)),
+            "rollbacks": int(getattr(e.net, "rollbacks", 0)),
+            "spec_frames": int(getattr(e.net, "spec_frames", 0)),
+            "giuroll_flags": int(getattr(e.net, "giuroll", 0)),
             "k": int(e.net.local_delay),
             "replace": (last_time == F),
             "opp_prev": opp_prev,
@@ -433,6 +527,12 @@ class SuikaVNextLiveClient:
         net_metadata_warning = False
         clock = _BattleClock()
         last_round_score = 0
+        rb_ring = collections.OrderedDict()
+        prev_iview = None
+        last_net_report = None
+        last_net_tick = -120
+        reaction = getattr(self, "reaction_frames", 0)
+        reported_rollback = False
 
         while not _terminal(f):
             if not _controllable_frame(f):
@@ -465,6 +565,8 @@ class SuikaVNextLiveClient:
                 # 先用唯一萃香定位，可靠的实际按键回读在本场内始终优先。
                 if verified_side is not None:
                     cur_side = verified_side
+                elif reaction and prev_side is not None and last_report and last_report[0] == scene and progress != "gap":
+                    cur_side = prev_side
                 elif raw.count(SUIKA_CHAR_ID) == 1:
                     cur_side = raw.index(SUIKA_CHAR_ID)
                 else:
@@ -479,24 +581,13 @@ class SuikaVNextLiveClient:
             k_eff, k_source = _resolve_k(network_scene, self.cur_ext, getattr(self, "k_fallback", None),
                                          getattr(self, "configured_k", None))
             echo_lag = echo.lag if network_scene and isinstance(echo.lag, int) else None
-            report = (scene, cur_side, raw, k_eff, k_source, echo_lag)
-            if report != last_report:
-                if last_report is not None and raw != last_report[2]:
-                    old = last_report[2]
-                    print(f"[角色 ID 变化] 帧 {f.seq}，1P {old[0]} → {raw[0]}，2P {old[1]} → {raw[1]}", flush=True)
-                _report_match(*report)
-                if network_scene:
-                    measured = f"，按键回读 {echo_lag} 帧" if echo_lag is not None else ""
-                    print(f"[网战] K={k_eff}，来源 {k_source}{measured}", flush=True)
-                last_report = report
-
             me_p = f.players[cur_side]
             opp_p = f.players[1 - cur_side]
             cur_opp_char = int(opp_p.character)
 
             side_changed = prev_side is not None and cur_side != prev_side
             scene_changed = prev is not None and int(prev.scene_id) != int(f.scene_id)
-            opp_changed = prev_opp_char is not None and cur_opp_char != prev_opp_char
+            opp_changed = not reaction and prev_opp_char is not None and cur_opp_char != prev_opp_char
 
             wins_now = int(f.p1_wins) + int(f.p2_wins)
             wins_prev = (int(prev.p1_wins) + int(prev.p2_wins)) if prev is not None else 0
@@ -511,7 +602,14 @@ class SuikaVNextLiveClient:
             segment = is_new_match or started or next_round or progress == "gap"
             wire_seq = int(f.seq)
             if segment:
-                delay = Delay(4, cur_side, min_delay=2)
+                rb_ring.clear()
+                prev_iview = None
+                if network_scene and self.confirmed is not None:
+                    # 当前包已经由 _read_frame 入库，切段后只允许该包及本段后续快照。
+                    self.confirmed.clear()
+                    if self.cur_ext is not None:
+                        self.confirmed.push(self.cur_ext)
+                delay = Delay(max(4, reaction), cur_side, min_delay=max(2, reaction))
                 last_ext_time = None
                 seg_start = cur_time
                 if is_new_match:
@@ -536,14 +634,55 @@ class SuikaVNextLiveClient:
                 if progress == "gap":
                     print(f"[帧序号跳变] {prev.seq} → {wire_seq}，重新建立观测历史", flush=True)
             assert delay is not None
-            view = delay.push(f, self.cur_ext)
-            nv = self._netplay_confirmed_view(last_ext_time, seg_start) if int(f.scene_id) in (13, 14) else None
+            nv = self._netplay_confirmed_view(last_ext_time, seg_start) if network_scene else None
+            net = getattr(self.cur_ext, "net", None)
+            status = ""
+            # 只有 local_delay 的老适配器不提供可回放的时钟，保留其逐包推进语义。
+            can_rewind = network_scene and (self.confirmed is not None or hasattr(net, "rollback_depth"))
+            if network_scene:
+                clock.observe_net(net, nv, reaction)
+                if can_rewind and cur_time is not None:
+                    _rewind_netplay(rb_ring, self.session, self.live_fb, delay, cur_time, last_ext_time,
+                                    int(getattr(net, "rollback_depth", 0)), bool(nv and nv["replace"]),
+                                    prev_iview, f, cur_side, clock)
+                if can_rewind:
+                    status = f" confirmed={int(nv is not None)}"
+                    if nv is not None:
+                        status += f" net_lag={nv['raw_lag']}"
+                    status += f" rb_total={clock.rb_total} rb_max={clock.rb_max}"
 
-            if nv is not None:
-                if nv["replace"]:
-                    self.live_fb.replace_last(f, self.cur_ext)
-                else:
-                    self.live_fb.push(f, self.cur_ext)
+            report = (scene, cur_side, raw, k_eff, k_source, echo_lag)
+            # 席位和 K 立即上报。仅网络遥测变化时合并刷新，首次拿到确认帧立即显示。
+            net_changed = (status != last_net_report and
+                           (t_frames-last_net_tick >= 15 or
+                            (clock.rb_total > 0 and not reported_rollback) or
+                            (nv is not None and clock.confirmed == 1)))
+            if report != last_report or net_changed:
+                if last_report is not None and raw != last_report[2]:
+                    old = last_report[2]
+                    print(f"[角色 ID 变化] 帧 {f.seq}，1P {old[0]} → {raw[0]}，2P {old[1]} → {raw[1]}", flush=True)
+                _report_match(*report, net_status=status + (f" reaction={reaction}" if reaction else ""))
+                if network_scene and report != last_report:
+                    measured = f"，按键回读 {echo_lag} 帧" if echo_lag is not None else ""
+                    print(f"[网战] K={k_eff}，来源 {k_source}{measured}", flush=True)
+                last_report, last_net_report, last_net_tick = report, status, t_frames
+                reported_rollback = clock.rb_total > 0
+
+            view = delay.push(f, self.cur_ext)
+            self.live_fb.push(f, self.cur_ext)
+            if reaction:
+                # 两条路径共用一次选帧，确认延迟和反应帧只取较大值。
+                lag = nv["raw_lag"] if nv else int(delay.lag)
+                old = nv["opp_snapshot"][0] if nv else (
+                    delay.history[-1-lag] if len(delay.history) > lag else None)
+                x_step = self.live_fb.features(
+                    cur_side, lag=lag, feature_lag=min(lag,VNEXT_NET_LAG_CAP),
+                    strict_opp_delay=True, ready_override=old is not None,
+                    K=k_eff, pend_world=self.session.inflight_pend_world(k_eff)[0] if k_eff else None,
+                    opp_snapshot=nv["opp_snapshot"] if nv else None,
+                    opp_prev_frame=nv["opp_prev"] if nv else None)
+                iview = _reaction_view(f, cur_side, old)
+            elif nv is not None:
                 pend_w = self.session.inflight_pend_world(k_eff)[0]
                 x_step = self.live_fb.features(
                     cur_side,
@@ -555,7 +694,6 @@ class SuikaVNextLiveClient:
                 )
                 iview = _confirmed_view(f, cur_side, nv["opp_snapshot"][0])
             else:
-                self.live_fb.push(f, self.cur_ext)
                 if network_scene and not net_metadata_warning:
                     print("[网战] 暂无可用确认帧，使用延迟观测。", flush=True)
                     net_metadata_warning = True
@@ -565,7 +703,13 @@ class SuikaVNextLiveClient:
                 )
                 iview = view
 
+            if can_rewind and cur_time is not None:
+                rb_ring[cur_time] = self.session.clone_state()
+                rb_ring.move_to_end(cur_time)
+                while len(rb_ring) > 16:
+                    rb_ring.popitem(last=False)
             last_ext_time = cur_time
+            prev_iview = iview
 
             infer_start = time.perf_counter()
             tick = self.session.step_frame(
@@ -647,12 +791,14 @@ class SuikaVNextLiveClient:
 def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="萃香实机控制器 · 本地对战与 giuroll 网战")
     p.add_argument("--model", "--checkpoint", "--ckpt", dest="checkpoint", default="champion",
-                   help="champion / latest / g20 / exp20 / bc / .pt 路径")
+                   help="champion / latest / g20 / r:champion / main_r13 / r:v1:main_r13 / bc / .pt 路径")
     p.add_argument("--list-models", action="store_true")
     p.add_argument("--check-bridge", type=Path, metavar="DIR")
     p.add_argument("--backend", choices=("auto","cpp","torch"), default="auto")
     p.add_argument("--device", default="cpu", choices=("auto","cuda","cpu"),
                    help="Torch 回退默认 CPU 1T，仅显式选 cuda 时使用 GPU")
+    p.add_argument("--reaction-frames", type=int, choices=range(31), default=0, metavar="0..30",
+                   help="只延迟对手观测，0 保留原有行为，不改变自身输入延迟 K")
     p.add_argument("--netplay-k-fallback", type=int, help="网战无实测输入延迟时指定 K，限 0～4 帧")
     p.add_argument("--mode", choices=("local","netplay"), default="local")
     p.add_argument("--side", type=int, choices=(0,1), default=1, help="本地 AI 席位，0 为 1P，1 为 2P")
@@ -824,7 +970,9 @@ def run(args):
               f"[权重] {label}\n       {path}\n"
               f"[采样] {'贪婪' if args.greedy else '随机'}  {source}  方向/按键/意图/保持 {resolve_temperatures(pkg,args)}"
               f"  蓄力阈值 {session.charge_continue_threshold:g}", flush=True)
-        client = SuikaVNextLiveClient(session,port=args.port,loop=args.loop,ckpt_label=label,
+        if args.reaction_frames:
+            print(f"反应延迟 {args.reaction_frames} 帧（约 {args.reaction_frames*1000/60:.0f} ms，仅延迟对手视野）", flush=True)
+        client = SuikaVNextLiveClient(session,reaction_frames=args.reaction_frames,port=args.port,loop=args.loop,ckpt_label=label,
                                       mode=args.mode,side=args.side,netplay_k_fallback=args.netplay_k_fallback,
                                       game_dir=args.game_dir if args.game_dir != PROJECT_ROOT/"runtime_gui" else None)
         proc = start_or_attach(args)

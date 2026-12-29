@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "profile": "suika_mirror",
+  "character": {
+    "char_id": 9,
+    "name": "伊吹萃香",
+    "opponent_id": 9,
+    "decks": "suika_vnext.rl.decks:SUIKA_PRO_DECKS",
+    "special_decks": "configs/high_cost_decks.json",
+    "special_cards": {
+      "203": {"name": "天手力男投", "cost": 5, "action": 603},
+      "205": {"name": "Missing Purple Power", "cost": 4, "action": 605}
+    },
+    "charge_rule": "suika_vnext.config:is_suika_charging_state",
+    "object_rules": "suika_vnext.data.suika_objects:RULES",
+    "diagnostics": "suika_vnext.rl.combat_diagnostics:CombatDiagnostics"
+  },
+  "stage1": {
+    "algorithm": "suika_vnext_bc",
+    "manifest": "data/vnext_manifest.jsonl",
+    "curriculum": [
+      {"stage": 1, "min_self_elo": 1700},
+      {"stage": 2, "min_self_elo": 1900, "min_opponent_elo": 1900},
+      {"stage": 3, "min_self_elo": 2250, "min_opponent_elo": 2150, "player_cap": 600}
+    ],
+    "batch_size": 32,
+    "seq_len": 256,
+    "human_bc_ckpt": "runs/bc_v1_curriculum/s4/best_calibrated.pt"
+  },
+  "stage2": {
+    "agent_prefix": "g",
+    "league_dir": "runs/league_suika_mirror_v1",
+    "main_kl_coef": 0.06,
+    "exploiter_kl_coef": 0.015,
+    "exploiter_schedule": "1:1",
+    "main_selfplay_prob": 0.30,
+    "main_anchor_prob": 0.05,
+    "gamma": 0.999,
+    "gae_lambda": 0.97,
+    "reward_profile": "zero_sum_v1",
+    "rollout_steps": 1024,
+    "workers": 16
+  },
+  "stage3": {
+    "agent_prefix": "r",
+    "league_dir": "runs/league_suika_r_v1",
+    "fork_tool": "scripts/fork_stage3_league.py",
+    "series_start": 0,
+    "frames": 1500000,
+    "base_port": 17420,
+    "entropy_ref": "bc",
+    "recommended_schedule": "3:1",
+    "experiments": {
+      "P2": {
+        "role": "main",
+        "arms": {
+          "baseline": {"teacher": "bc", "kl_coef": 0.06},
+          "relaxed": {"teacher": "bc", "kl_coef": 0.03}
+        }
+      },
+      "P3": {
+        "role": "league_exploiter",
+        "arms": {
+          "baseline": {"teacher": "bc", "kl_coef": 0.015},
+          "weak": {"teacher": "bc", "kl_coef": 0.005},
+          "free": {"teacher": "none", "kl_coef": 0.0}
+        }
+      },
+      "P4": {
+        "role": "main",
+        "arms": {
+          "weak": {"teacher": "bc", "kl_coef": 0.01},
+          "moving": {"teacher": "milestone", "kl_coef": 0.03},
+          "dual": {"teacher": "milestone", "kl_coef": 0.025, "secondary": "bc", "secondary_kl_coef": 0.005}
+        }
+      }
+    }
+  }
+}

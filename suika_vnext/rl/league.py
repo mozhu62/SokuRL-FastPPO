@@ -17,7 +17,8 @@ from .payoff import SymmetricPayoffMatrix, solve_symmetric_nash, pfsp_probs
 from .headless_env import DEFAULT_RL_BASE_PORT, DEFAULT_WORKERS_ROOT
 from .ppo_trainer import PPOTrainConfig, RivalSpec, SuikaMirrorPPOTrainer
 from .population import (MAIN, ME, LE, champion_gaps, choose_main, clean_specialty, curriculum,
-                         exploiter_role, inherited_rate, le_reset, missing_pair, guard_main_lineage)
+                         exploiter_role, inherited_rate, le_reset, missing_pair, guard_main_lineage, series_offset)
+from .milestones import MilestoneRegistry
 
 
 def wilson_lower_bound(wins: int, n: int, *, z: float = 1.645) -> float:
@@ -95,21 +96,39 @@ class SuikaLeagueConfig:
     use_mp_env: bool = True
     seed: int = 2026
     exploiter_schedule: str = "1:1"
+    le_kl_coef: Optional[float] = None
+    me_kl_coef: Optional[float] = None
     le_specialty_min_matches: int = 16
+    kl_teacher_ckpt: Optional[str] = None
+    secondary_kl_teacher_ckpt: Optional[str] = None
+    secondary_kl_coef: float = 0.
+    entropy_ref_ckpt: Optional[str] = None
+    agent_prefix: str = "g"
 
     def __post_init__(self):
+        if not isinstance(self.agent_prefix, str) or not re.fullmatch("[a-z]", self.agent_prefix):
+            raise ValueError("agent_prefix 只能是一个小写英文字母")
         exploiter_role(0, self.exploiter_schedule)
         if (type(self.le_specialty_min_matches) is not int or
                 self.le_specialty_min_matches < 2 or self.le_specialty_min_matches % 2):
             raise ValueError("专项复评场数必须为正偶数")
-        if not all(0 <= x < float("inf") for x in (self.main_kl_coef,self.exploiter_kl_coef)):
+        if not all(0 <= value < float("inf") for value in
+                   (self.main_kl_coef, self.secondary_kl_coef, self.exploiter_kl_coef)):
             raise ValueError("KL 系数必须为非负有限值")
+        for value in (self.le_kl_coef, self.me_kl_coef):
+            if value is not None and not 0 <= value < float("inf"):
+                raise ValueError("陪练 KL 系数必须为非负有限值")
+
+    def kl_for_role(self, role):
+        override = {LE: self.le_kl_coef, ME: self.me_kl_coef}[role]
+        return self.exploiter_kl_coef if override is None else override
+
 
 def _saved_main_parent(state, latest_main=None):
     # 刚换代尚未调用 _start_role，此时角色断点才是下一代继承的父节点。
     fallback = state.get("roles", {}).get(MAIN, {}).get("agent_id") or latest_main
-    if state.get("learner_ckpt"):
-        current = f"main_g{state['gen']:02d}"
+    if state.get("learner_ckpt") and "series_gen" in state:
+        current = f"main_{state.get('agent_prefix','g')}{state['series_gen']:02d}"
         fallback = state.get("lineage",{}).get(current, fallback)
     return state.get("parent", fallback)
 
@@ -127,6 +146,9 @@ class SuikaMirrorLeagueCoordinator:
     def __init__(self, cfg: SuikaLeagueConfig, *, env_factory: Optional[Any] = None) -> None:
         self.cfg = cfg
         self.out_dir = Path(cfg.out_dir)
+        if (self.out_dir/".lineage-repair-pending.json").exists():
+            raise RuntimeError("离线修复未完成，请恢复备份后再启动联赛")
+        # 在创建训练器、打开任何游戏槽位之前拒绝串档。旧档没有系列字段，按 g 处理。
         state_file = self.out_dir / "league_state.json"
         pool_file = self.out_dir / "pool.json"
         matrix_file = self.out_dir / "payoff_matrix.json"
@@ -136,12 +158,18 @@ class SuikaMirrorLeagueCoordinator:
                 raise ValueError("联赛断点不完整，缺少 " + ", ".join(missing))
         if state_file.is_file():
             saved = json.loads(state_file.read_text(encoding="utf-8-sig"))
+            if saved.get("agent_prefix", "g") != cfg.agent_prefix:
+                raise ValueError("断点系列与 --agent-prefix 不一致，禁止原地切换系列")
+            # 在训练器拉起游戏前就拦截断链。旧 g 档缺角色或父节点时仍走原来的迁移逻辑。
             frozen = json.loads(pool_file.read_text(encoding="utf-8-sig"))
+            series_offset(saved, frozen)
             if saved.get("role") == MAIN:
                 matrix = SymmetricPayoffMatrix.from_dict(json.loads(matrix_file.read_text(encoding="utf-8-sig")))
                 mains = {r["rival_id"]:r.get("generation",0) for r in frozen if r.get("role",MAIN) == MAIN}
                 latest = max(mains, key=lambda rid: (mains[rid],rid), default=None)
                 guard_main_lineage(saved, matrix, set(mains), _saved_main_parent(saved, latest))
+        elif cfg.agent_prefix != "g" and (self.out_dir/"pool.json").exists():
+            raise ValueError("缺少系列断点，请先离线开档")
         self.out_dir.mkdir(parents=True, exist_ok=True)
         (self.out_dir / "pool").mkdir(parents=True, exist_ok=True)
         (self.out_dir / "generations").mkdir(parents=True, exist_ok=True)
@@ -166,6 +194,10 @@ class SuikaMirrorLeagueCoordinator:
         ppo_cfg = PPOTrainConfig(
             init_ckpt=str(init_ckpt),
             anchor_ckpt=str(cfg.anchor_ckpt),
+            kl_teacher_ckpt=cfg.kl_teacher_ckpt,
+            secondary_kl_teacher_ckpt=cfg.secondary_kl_teacher_ckpt,
+            secondary_kl_coef=cfg.secondary_kl_coef,
+            entropy_ref_ckpt=cfg.entropy_ref_ckpt,
             out_dir=str(self.out_dir / "active_learner"),
             num_workers=cfg.num_workers,
             workers_root=cfg.workers_root,
@@ -215,7 +247,13 @@ class SuikaMirrorLeagueCoordinator:
         tmp.write_text(json.dumps(obj, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         os.replace(tmp, path)
 
+    @property
+    def milestones(self):
+        return MilestoneRegistry(self.out_dir)
+
     def _save_league_state(self) -> None:
+        if self.milestones.path.is_file():
+            self.state["milestone_registry"] = self.milestones.path.relative_to(self.out_dir).as_posix()
         self.state["updated_ts"] = round(time.time(), 3)
         self._atomic_write_json(self.pool_path, [asdict(r) for r in self.pool])
         self._atomic_write_json(self.payoff_path, self.payoff.to_dict())
@@ -260,12 +298,17 @@ class SuikaMirrorLeagueCoordinator:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     def _fresh_phase_state(self, gen: int, phase: str) -> Dict[str, Any]:
+        # 只有 ID 用系列内编号。血缘、Nash 破同分、排班及重置随机流使用全局代数。
+        offset = int(self.state.get("gen", 0)) - int(self.state.get("series_gen", self.state.get("gen", 0)))
         return {
             "version": self.STATE_VERSION,
             "gen": int(gen),
+            "agent_prefix": self.cfg.agent_prefix,
+            "series_gen": int(gen) - offset,
             "phase": phase,
             "role": exploiter_role(gen, self.cfg.exploiter_schedule) if phase == "exploiter" else MAIN,
-            "registered_sparring": self.state.get("registered_sparring", {}),
+            **{k: self.state[k] for k in ("milestone_registry", "registered_sparring", "allow_orphan_seed")
+               if k in self.state},
             **({"nash_tried": self.state["nash_tried"]} if self.state.get("gen") == gen and "nash_tried" in self.state else {}),
             "roles": self.state.get("roles", {}),
             "lineage": self.state.get("lineage", {}),
@@ -283,7 +326,8 @@ class SuikaMirrorLeagueCoordinator:
         }
 
     def _agent_id(self, kind: str) -> str:
-        return f"{kind}_g{self.state['gen']:02d}"
+        local_gen = self.state.get("series_gen", self.state["gen"])
+        return f"{kind}_{self.cfg.agent_prefix}{local_gen:02d}"
 
     def _init_or_load_state(self) -> None:
         if self.pool_path.is_file() and self.payoff_path.is_file():
@@ -315,13 +359,18 @@ class SuikaMirrorLeagueCoordinator:
                 mains = [r for r in self.pool if r.role == MAIN]
                 n_main = max(len(mains), max((r.generation for r in mains), default=-1) + 1)
                 self.state = self._fresh_phase_state(n_main, "main")
+            self.state.setdefault("agent_prefix", "g")
+            self.state.setdefault("series_gen", self.state["gen"])
+            if not 0 <= self.state["series_gen"] <= self.state["gen"]:
+                raise ValueError("断点的系列代数无效")
             self.state.setdefault("live_pfsp", {})
             for key in ("roles", "direct", "lineage"):
                 self.state.setdefault(key, {})
             self.state.setdefault("reset_history", [])
             previous = self.trainer.anchor_spec.rival_id
             for spec in sorted((r for r in self.pool if r.role == MAIN), key=lambda r: r.generation):
-                self.state["lineage"].setdefault(spec.rival_id, previous)
+                if self.state["series_gen"] == self.state["gen"]:
+                    self.state["lineage"].setdefault(spec.rival_id, previous)
                 previous = spec.rival_id
             self.trainer.update_idx = int(self.state.get("total_updates", 0))
             self.trainer.frames_seen = int(self.state.get("total_frames_seen", 0))
@@ -864,7 +913,7 @@ class SuikaMirrorLeagueCoordinator:
         self.trainer.reset_learner_to_checkpoint(
             start_ckpt,
             expected_role=expected,
-            kl_coef=self.cfg.exploiter_kl_coef,
+            kl_coef=self.cfg.kl_for_role(role),
             kl_threat_scale=self.cfg.exploiter_kl_threat_scale,
             selfplay_prob=0.0,
             anchor_prob=0.0,

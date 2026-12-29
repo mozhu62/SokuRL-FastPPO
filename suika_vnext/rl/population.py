@@ -8,6 +8,24 @@ ME = "main_exploiter"
 LE = "league_exploiter"
 
 
+def series_offset(state, pool_rows):
+    """只有旧 g 档容许缺少系列计数，分叉后必须能与冻结模型的全局代数对齐。"""
+    prefix = state.get("agent_prefix","g")
+    gen = state["gen"]
+    local = state.get("series_gen",gen if prefix=="g" else None)
+    if type(gen) is not int or type(local) is not int or not 0 <= local <= gen:
+        raise ValueError("断点缺少有效的 series_gen 或全局代数")
+    offset = gen-local
+    if prefix != "g" or offset:
+        for row in pool_rows:
+            rid = row["rival_id"]
+            for stem in (f"main_{prefix}",f"exp_{prefix}"):
+                suffix = rid.removeprefix(stem)
+                if suffix != rid and suffix.isdecimal() and row.get("generation") != offset+int(suffix):
+                    raise ValueError(f"{rid} 与 series_gen 推导出的全局代数不一致")
+    return offset
+
+
 def exploiter_role(gen, schedule="1:1"):
     if schedule == "1:1":
         return LE if gen % 2 == 0 else ME
@@ -34,7 +52,7 @@ def curriculum(previous, online, stage, enter, leave):
 
 
 def lineage_ancestors(lineage, start):
-    """沿真实继承链回溯，遇到环立即停止。"""
+    """遍历到底，不能因为中途碰到冻结模型就放过后面的环或断种子。"""
     chain = []
     seen = set()
     node = start
@@ -49,15 +67,56 @@ def lineage_ancestors(lineage, start):
     return tuple(chain)
 
 
+def resolve_lineage_root(lineage, start, known_agents):
+    """返回最近的可信祖先。跨代种子必须独立接到种子以前的已知节点。"""
+    chain = lineage_ancestors(lineage, start)
+    known = set(known_agents)
+    hit = None
+    for node in reversed(chain):
+        if node.startswith("seed_") and hit is None:
+            return None
+        if node in known:
+            hit = node
+    return hit
+
+
+def main_lineage_anchor(lineage, start, main_ids, pool_ids):
+    """开档和修复均拒绝把池内非 Main 冒充主线祖先。"""
+    for node in lineage_ancestors(lineage, start):
+        if node in pool_ids:
+            if node not in main_ids:
+                raise ValueError(f"祖先不是 Main：{node!r}")
+            break
+    return resolve_lineage_root(lineage, start, main_ids)
+
+
 def guard_main_lineage(state, matrix, main_ids, parent):
     if state.get("role") != MAIN or not main_ids or not matrix.games.any():
         return
     lineage = state.get("lineage", {})
     frozen = set(matrix.agents)
+    prefix = state.get("agent_prefix","g")
+    series = state.get("series_gen",state.get("gen",0))
+    if state.get("gen",0) > series:
+        # 跨系列时不可按池中代数猜测父代，否则缺失的 r00 边会被误接到 g53。
+        current = f"main_{prefix}{series:02d}"
+        if state.get("learner_ckpt") and current not in lineage:
+            raise ValueError(f"当前 {current} 的恢复断点缺少 PFSP 父代")
+        if current in lineage and lineage[current] != parent:
+            raise ValueError(f"当前 {current} 的 parent 与血缘记录不一致")
+        if state.get("allow_orphan_seed") is not True:
+            previous = {rid for rid in main_ids & frozen if not rid.startswith(f"main_{prefix}")}
+            if previous and resolve_lineage_root(lineage,parent,previous) is None:
+                raise ValueError(f"Main 血缘断开，{parent} 缺少跨系列 PFSP 祖先")
     known = frozen | {agent for agent, rows in state.get("direct", {}).items()
-                      if any(k in frozen and row.get("matches", 0) > 0 for k,row in rows.items())}
-    if not known.intersection(lineage_ancestors(lineage, parent)):
-        raise ValueError(f"无法为 {parent!r} 继承 PFSP 战绩，请核对父代")
+                      if any(k in frozen and row.get("matches", 0) > 0 for k, row in rows.items())}
+    root = resolve_lineage_root(lineage, parent, known)
+    # 即便当前 Main 已有几场实绩，也要查到跨系列种子以前的 Main。
+    for ancestor in lineage_ancestors(lineage, parent):
+        if ancestor.startswith("seed_") and main_lineage_anchor(lineage, ancestor, frozen & main_ids, frozen) is None:
+            root = None
+    if not root and state.get("allow_orphan_seed") is not True:
+        raise ValueError(f"Main 血缘断开，无法为 {parent!r} 继承 PFSP 实绩，请离线修复")
 
 
 def inherited_rate(matrix, lineage, direct, ancestor, opponent):

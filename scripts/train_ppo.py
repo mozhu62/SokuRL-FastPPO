@@ -27,7 +27,7 @@ def _default_anchor_path() -> Path:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Suika V-Next Online Mirror PPO Trainer (GPU-Batched Lockstep)")
     p.add_argument("--init-from", default=str(_default_anchor_path()), help="Initial policy checkpoint (.pt)")
-    p.add_argument("--anchor", default=str(_default_anchor_path()), help="Frozen BC Forward-KL anchor (.pt)")
+    p.add_argument("--anchor", default=str(_default_anchor_path()), help="冻结的人类 BC 对战锚点")
     p.add_argument("--out", default=str(PROJECT_ROOT / "runs" / "ppo_suika_mirror"), help="Output run directory")
     p.add_argument("--workers", type=int, default=4, help="Concurrent headless th123 workers (reuses worker0..15)")
     p.add_argument("--workers-root", default=str(DEFAULT_WORKERS_ROOT))
@@ -37,7 +37,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--chunk-len", type=int, default=64, help="Recurrent TBPTT chunk length")
     p.add_argument("--actor-lr", type=float, default=3e-5)
     p.add_argument("--critic-lr", type=float, default=3e-4)
-    p.add_argument("--kl-coef", type=float, default=0.06, help="Analytical Forward KL coefficient vs BC anchor")
+    p.add_argument("--kl-coef", type=float, default=0.06, help="主教师前向 KL 系数")
+    p.add_argument("--kl-teacher-ckpt", help="主 KL 教师，默认使用 BC 锚点")
+    p.add_argument("--secondary-kl-teacher-ckpt", help="可选第二 KL 教师")
+    p.add_argument("--secondary-kl-coef", type=float, default=0.)
+    p.add_argument("--entropy-ref-ckpt", help="首次校准目标熵的参考模型，默认使用 BC 锚点")
     p.add_argument("--kl-threat-scale", type=float, default=1.0)
     p.add_argument("--critic-warmup", type=int, default=3, help="Critic-only warmup updates before Actor unlocks")
     p.add_argument("--selfplay-prob", type=float, default=0.30)
@@ -76,6 +80,10 @@ def main() -> int:
         actor_lr=float(args.actor_lr),
         critic_lr=float(args.critic_lr),
         kl_coef=float(args.kl_coef),
+        kl_teacher_ckpt=args.kl_teacher_ckpt,
+        secondary_kl_teacher_ckpt=args.secondary_kl_teacher_ckpt,
+        secondary_kl_coef=args.secondary_kl_coef,
+        entropy_ref_ckpt=args.entropy_ref_ckpt,
         kl_threat_scale=float(args.kl_threat_scale),
         critic_warmup_updates=warmup,
         gamma=args.gamma,

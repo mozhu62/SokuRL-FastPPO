@@ -29,7 +29,16 @@ struct ExtPlayer {
 struct ExtObj {u32 id,x,y,vx,vy,frame,image,fflags,aflags; u16 action; i16 hp,hitstop; i8 dir; u8 nAttack,nHurt,hurtRot,attackRot,active;};
 constexpr unsigned extObjCap=256; // per player (the frame packet above stops at 128 for both players together)
 // 仅 V-Next 扩展帧使用，序列按 sent 顺序追加在完整载荷末尾，不改变 ExtObj。
+constexpr u8 extNet=0x02, extConfirmed=0x04, extTruncated=0x08;
 constexpr u8 EXT_OBJ_SEQ=0x10;
+struct ExtNet {
+ u8 localDelay,specFrames,rollbackDepth,rollbacks;
+ u16 stallTicks;
+ u8 giuroll,isHost;
+};
+struct ExtConfirmed {u32 confirmedFrame; u8 confirmedCount;};
+static_assert(sizeof(ExtNet)==8);
+static_assert(sizeof(ExtConfirmed)==5);
 #pragma pack(pop)
 static_assert(sizeof(ExtBox)==16 && sizeof(ExtHead)==16 && sizeof(ExtPlayer)==528 && sizeof(ExtObj)==48);
 static_assert(std::endian::native==std::endian::little);

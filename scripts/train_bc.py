@@ -58,7 +58,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--val-every", type=int, default=None, help="Run validation every N steps (defaults: 500 for S1/S2, 250 for S4)")
     p.add_argument("--log-every", type=int, default=20, help="Flush GPU->CPU window metrics every N steps")
     p.add_argument("--save-minutes", type=float, default=10.0, help="Periodic latest.pt save interval in minutes")
-    p.add_argument("--snapshot-every", type=int, default=None, help="Save ckpt_<step>.pt every N steps (0 = off)")
+    p.add_argument("--snapshot-every", "--milestone-every", type=int, default=None,
+                   help="每 N 步保存 ckpt_<step>.pt，0 表示关闭")
 
     p.add_argument("--max-train-perspectives", type=int, default=0, help="Optional cap on train perspectives for debug")
     p.add_argument("--max-val-perspectives", type=int, default=0, help="Optional cap on val perspectives for debug")

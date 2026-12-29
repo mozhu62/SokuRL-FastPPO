@@ -26,7 +26,7 @@ from suika_vnext import live_catalog as catalog
 PAGE = ROOT / "suika_vnext" / "web" / "index.html"
 SERVICE = "suika-battle-web-v1"
 MODES = {"local": "本地对战", "netplay": "联机网战", "duel": "双 AI 观战"}
-FIELDS = {"local": {"model", "side", "greedy"}, "netplay": {"model", "launch"},
+FIELDS = {"local": {"model", "side", "greedy", "reaction_frames"}, "netplay": {"model", "launch", "reaction_frames"},
           "duel": {"p1", "p2", "swap_sides"}}
 INFER = re.compile(r"推理\s*p50/p99\s*=\s*(\d+(?:\.\d+)?)\s*/\s*\d+(?:\.\d+)?\s*ms")
 
@@ -67,7 +67,7 @@ def checked_model(value, root, duel):
     value = value.strip().strip('"')
     if value.lower().endswith(".pt"):
         value = str(local_path(value))
-    elif not re.fullmatch(r"champion|latest|bc|s4|yidhar(_b88)?|(main_g|g|exp_g|exp)[0-9]{1,9}", value, re.I):
+    elif not re.fullmatch(r"champion|latest|bc|s4|stage3|yidhar(_b88)?|(main_g|g|exp_g|exp)[0-9]{1,9}", value, re.I):
         # 只接受目录扫描得到的代号，不能由请求拼接文件路径。
         try:
             model = catalog.extra_model(value, root)
@@ -106,6 +106,10 @@ def command_for(data, root=ROOT):
         if type(data["side"]) is not int or data["side"] not in (0, 1):
             raise RequestError("请选择 1P 或 2P。")
         args.side = data["side"]
+    reaction = data.get("reaction_frames", 0)
+    if type(reaction) is not int or not 0 <= reaction <= 30:
+        raise RequestError("AI 反应帧须为 0 到 30 的整数。")
+    args.reaction_frames = reaction
     names = []
     for key in (("p1", "p2") if mode == "duel" else ("model",)):
         value, name = checked_model(data.get(key, getattr(args, key)), root, mode == "duel")
@@ -121,7 +125,8 @@ def command_for(data, root=ROOT):
 def live_state(stage="idle"):
     return dict(stage=stage, port=None, seat=None, me_id=None, me_name=None, opp_id=None,
                 opp_name=None, raw_p1=None, raw_p2=None, scene=None, last_score=None,
-                k_eff=None, k_source=None, echo_lag=None)
+                k_eff=None, k_source=None, echo_lag=None,
+                reaction=None, confirmed=None, net_lag=None, rb_total=None, rb_max=None)
 
 
 def parse_live_state(line):
@@ -130,7 +135,10 @@ def parse_live_state(line):
     # 比分是唯一允许包含空格的尾字段。每次构造完整状态，避免上一局席位残留。
     fields, _, score = line[len("[LIVE_STATE] "):].partition(" last_score=")
     try:
-        values = dict(part.split("=", 1) for part in fields.split())
+        parts = fields.split()
+        values = dict(part.split("=", 1) for part in parts)
+        if len(values) != len(parts):
+            return None
         stage = values["stage"]
         if stage not in ("waiting_game", "connected", "in_match"):
             return None
@@ -155,6 +163,23 @@ def parse_live_state(line):
                 lag = int(values["echo_lag"])
                 if 1 <= lag <= 9:
                     state["echo_lag"] = lag
+        if "reaction" in values:
+            if stage != "in_match" or not re.fullmatch(r"[1-9]|[12][0-9]|30", values["reaction"]):
+                return None
+            state["reaction"] = int(values["reaction"])
+        for key, limit in (("confirmed", 1), ("net_lag", 0xffffffff),
+                           ("rb_total", 0xffffffff), ("rb_max", 255)):
+            if key not in values:
+                continue
+            if (stage != "in_match" or state["scene"] not in (13, 14)
+                    or not re.fullmatch(r"[0-9]{1,10}", values[key])):
+                return None
+            value = int(values[key])
+            if value > limit:
+                return None
+            state[key] = value
+        if state["net_lag"] is not None and state["confirmed"] != 1:
+            return None
         return state
     except (KeyError, ValueError):
         return None

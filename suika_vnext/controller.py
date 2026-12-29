@@ -113,6 +113,27 @@ def should_interrupt_vnext(prev_view: Any, cur_view: Any, side: int) -> bool:
     return False
 
 
+def rollback_action_class(action: int) -> str:
+    """只比较会改变按键含义的大类，防御或受击内切换动作不打断。"""
+    if action == 214:
+        return "flight"
+    if 50 <= action <= 96 or 100 <= action <= 114:
+        return "hit"
+    if 97 <= action <= 99:
+        return "down"
+    if action in (143, 145):
+        return "crush"
+    if 150 <= action <= 166:
+        return "guard"
+    if 180 <= action <= 181 or 197 <= action <= 199:
+        return "tech"
+    if 220 <= action <= 226:
+        return "be"
+    if action >= 300:
+        return f"attack_{action // 100}"
+    return "move" if action >= 200 else "neutral"
+
+
 class MacroExecutorVNext:
     """
     Unified 3-Branch Universal-Hold Runtime Controller Queue for `th123.exe`.
@@ -134,6 +155,24 @@ class MacroExecutorVNext:
         self.q: deque[tuple[int, int, int, bool]] = deque()
         self._last_ego_dir: int = 0
         self._last_emitted_btn: int = 0
+
+    def clone_state(self) -> tuple:
+        # 队列元素本身是不可变的四元组，保存后不会随 tick 出队而变化。
+        return tuple(self.q), self._last_ego_dir, self._last_emitted_btn
+
+    def restore_state(self, state: tuple) -> None:
+        queue, self._last_ego_dir, self._last_emitted_btn = state
+        self.q.clear()
+        self.q.extend(queue)
+
+    def reconcile_silent_hold(self, prev_view, cur_frame, side: int) -> bool:
+        if not self.q or self.in_locked_motion or prev_view is None:
+            return False
+        old, cur = prev_view.players[side], cur_frame.players[side]
+        if old.face == cur.face and rollback_action_class(old.action) == rollback_action_class(cur.action):
+            return False
+        self.q.clear()
+        return True
 
     def clear(self) -> None:
         self.q.clear()

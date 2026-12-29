@@ -64,8 +64,8 @@ def check_paused(league):
 
 
 @contextmanager
-def paused_transaction(root):
-    """暂停期间独占注册锁，保留 STOP 文件内容。"""
+def paused_transaction(root, *, recovering=False):
+    """注册与回滚共用停机锁。锁住 STOP 文件尾以外的一个字节，不写入或改变备份清单。"""
     check_paused(root)
     with (root/"STOP").open("rb") as f:
         if os.name == "nt":
@@ -75,6 +75,8 @@ def paused_transaction(root):
         else:
             import fcntl
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if not recovering and (root/".lineage-repair-pending.json").exists():
+            raise RuntimeError("离线修复未完成，请保持 STOP 并执行 --recover")
         check_paused(root)
         yield
 

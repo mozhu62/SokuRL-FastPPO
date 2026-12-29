@@ -18,6 +18,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from suika_vnext.rl.milestones import MilestoneRegistry
 from suika_vnext.rl import (
     DEFAULT_RL_BASE_PORT,
     DEFAULT_WORKERS_ROOT,
@@ -39,7 +40,8 @@ def _default_anchor_path() -> Path:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Suika V-Next unattended Mirror League (Main + Main Exploiter)")
     p.add_argument("--out", default=str(PROJECT_ROOT / "runs" / "league_suika_mirror_v1"), help="League output directory")
-    p.add_argument("--anchor", help="固定人类 BC 权重")
+    p.add_argument("--agent-prefix", default="g", help="单个小写系列字母，旧联赛 g，机器进化联赛 r")
+    p.add_argument("--anchor", help="人类 BC 锚点，优先使用开档时复制的冻结副本")
     p.add_argument("--init-main", default=None, help="Optional initial Main checkpoint (defaults to --anchor)")
     p.add_argument("--generations", type=int, default=0, help="Generations to run in this process (0 = until STOP file)")
     p.add_argument("--workers", type=int, default=16, help="Concurrent headless th123 workers (reuses worker0..15)")
@@ -61,8 +63,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--nash-pair-budget", type=int, default=2)
     p.add_argument("--diagnostic-ckpt", help="只读死防基准，不加入训练池及胜率矩阵")
     p.add_argument("--main-kl", type=float, default=0.06)
+    primary = p.add_mutually_exclusive_group()
+    primary.add_argument("--kl-teacher-ckpt", help="主 KL 教师，默认沿用 --anchor")
+    primary.add_argument("--use-active-milestone-teacher", action="store_true",
+                         help="启动时校验并固定当前联赛的 active 里程碑")
+    p.add_argument("--secondary-kl-teacher-ckpt", help="可选第二 KL 教师")
+    p.add_argument("--secondary-kl-coef", type=float, default=0.)
+    p.add_argument("--entropy-ref-ckpt", help="熵目标首次校准参考，默认沿用 --anchor")
     p.add_argument("--exploiter-kl", type=float, default=0.015)
     p.add_argument("--exploiter-schedule", choices=("1:1", "3:1"), default="1:1", help="LE 与 ME 的排班比例")
+    p.add_argument("--le-kl-coef", type=float, help="仅覆盖 LE 的 KL 系数，允许为 0")
+    p.add_argument("--me-kl-coef", type=float, help="仅覆盖 ME 的 KL 系数，允许为 0")
     p.add_argument("--le-specialty-min-matches", type=int, default=16, help="LE 对单个非锚点对手的专项复评场数")
     p.add_argument("--exploiter-win-gate", type=float, default=0.70)
     p.add_argument("--eval-pairs", type=int, default=8, help="Paired 1P+2P BO3 pairs per evaluation (2*pairs matches)")
@@ -91,7 +102,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def build_config(args: argparse.Namespace) -> SuikaLeagueConfig:
-    anchor = args.anchor or _default_anchor_path()
+    if args.agent_prefix != "g" and Path(args.out).resolve() == PROJECT_ROOT/"runs"/"league_suika_mirror_v1":
+        raise ValueError("新系列必须显式指定独立的 --out 目录")
+    fork_anchor = Path(args.out)/"pool"/"anchor_s4_bc.pt"
+    anchor = args.anchor or (fork_anchor if args.agent_prefix != "g" and fork_anchor.is_file() else _default_anchor_path())
+    teacher = args.kl_teacher_ckpt
+    if args.use_active_milestone_teacher:
+        path = MilestoneRegistry(args.out).active_checkpoint()
+        if path is None:
+            raise ValueError("未启用里程碑，不能自动回退到 BC 教师")
+        teacher = str(path.resolve())
     smoke = bool(args.smoke)
     workers = 2 if smoke else int(args.workers)
     rollout = 128 if smoke else int(args.rollout_steps)
@@ -99,6 +119,9 @@ def build_config(args: argparse.Namespace) -> SuikaLeagueConfig:
     return SuikaLeagueConfig(
         out_dir=str(args.out),
         anchor_ckpt=str(anchor),
+        agent_prefix=args.agent_prefix,
+        kl_teacher_ckpt=teacher, secondary_kl_teacher_ckpt=args.secondary_kl_teacher_ckpt,
+        secondary_kl_coef=args.secondary_kl_coef, entropy_ref_ckpt=args.entropy_ref_ckpt,
         gamma=args.gamma, gae_lambda=args.gae_lambda, main_anchor_prob=args.main_anchor_prob,
         eval_round_frames=args.eval_round_frames, diagnostic_ckpt=args.diagnostic_ckpt,
         nash_pair_budget=0 if smoke else args.nash_pair_budget, recheck_pairs=1 if smoke else 8,
@@ -118,6 +141,8 @@ def build_config(args: argparse.Namespace) -> SuikaLeagueConfig:
         main_kl_coef=float(args.main_kl),
         exploiter_kl_coef=float(args.exploiter_kl),
         exploiter_schedule=args.exploiter_schedule,
+        le_kl_coef=args.le_kl_coef,
+        me_kl_coef=args.me_kl_coef,
         le_specialty_min_matches=args.le_specialty_min_matches,
         exploiter_win_gate=float(args.exploiter_win_gate),
         critic_warmup_updates=1 if smoke else args.critic_warmup_updates,

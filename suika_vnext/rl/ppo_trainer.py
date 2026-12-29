@@ -31,6 +31,7 @@ import numpy as np
 import torch
 
 from .evaluation import Behavior, PairedResults
+from .teachers import TeacherBank
 from .combat_diagnostics import CombatDiagnostics, merge_rollouts
 
 from ..config import SuikaVNextConfig
@@ -176,10 +177,20 @@ class PPOTrainConfig:
     env_boot_retries: int = 5             # th123 boot attempts (exponential back-off) before raising
     max_env_crashes_per_update: int = 0   # 0 -> 4 * num_workers; exceeding it raises (supervisor restarts)
     heartbeat_path: Optional[str] = None  # touched every ~256 frames for the external watchdog
+    kl_teacher_ckpt: Optional[str] = None
+    secondary_kl_teacher_ckpt: Optional[str] = None
+    secondary_kl_coef: float = 0.
+    entropy_ref_ckpt: Optional[str] = None
 
     def validate(self) -> None:
-        if not 0 <= self.kl_coef < float("inf"):
+        if not all(0 <= x < float("inf") for x in (self.kl_coef, self.secondary_kl_coef)):
             raise ValueError("KL 系数必须为非负有限数")
+        if self.secondary_kl_coef and not self.secondary_kl_teacher_ckpt:
+            raise ValueError("非零第二 KL 系数需要显式指定第二教师")
+        for path in (self.kl_teacher_ckpt if self.kl_coef else None,
+                     self.secondary_kl_teacher_ckpt if self.secondary_kl_coef else None, self.entropy_ref_ckpt):
+            if path is not None and not Path(path).is_file():
+                raise FileNotFoundError(path)
         if self.chunk_len <= 0 or self.rollout_steps <= 0 or (self.rollout_steps % self.chunk_len) != 0:
             raise ValueError(
                 f"rollout_steps ({self.rollout_steps}) must be a positive multiple of chunk_len ({self.chunk_len})"
@@ -449,42 +460,6 @@ class _GameSlotState:
 RolloutWorkerSlot = _GameSlotState
 
 
-@torch.no_grad()
-def _advance_bc(net, states, keys, x_chunks, reset, round_reset):
-    """输入按流优先排列。每次并行推进同一时段，不能把不同时间块当成独立对局。"""
-    n, length = reset.shape
-    streams = len(keys)
-    chunks = n // streams
-    for key in keys:
-        if key not in states:
-            states[key] = net.init_live_state(1, device=reset.device, dtype=torch.float32)
-    start = [states[key] for key in keys]
-    kv = None
-    if start[0].kv_cache is not None:
-        kv = tuple(torch.cat([s.kv_cache[i] for s in start]) for i in range(4))
-    state = LiveStateVNext(rglru_h=torch.cat([s.rglru_h for s in start]), kv_cache=kv)
-    inputs = {k:v.view(streams, chunks, length, *v.shape[2:]) for k,v in x_chunks.items()}
-    initial, cores = [], []
-    for j in range(chunks):
-        initial.append(state.clone())
-        core, _, _, out = net.forward_sequence(
-            {k:v[:,j] for k,v in inputs.items()}, extra_dropout_p=0.,
-            reset_mask=reset.view(streams,chunks,length)[:,j],
-            round_reset_mask=round_reset.view(streams,chunks,length)[:,j],
-            state_init=state, return_state=True)
-        cores.append(core)
-        state = out["next_state"]
-    for i,key in enumerate(keys):
-        cache = None if state.kv_cache is None else tuple(v[i:i+1].clone() for v in state.kv_cache)
-        states[key] = LiveStateVNext(rglru_h=state.rglru_h[i:i+1].clone(), kv_cache=cache)
-    cache = None
-    if initial[0].kv_cache is not None:
-        cache = tuple(torch.stack([s.kv_cache[i] for s in initial], dim=1).flatten(0,1) for i in range(4))
-    init = LiveStateVNext(rglru_h=torch.stack([s.rglru_h for s in initial], dim=1).flatten(0,1),
-                          kv_cache=cache)
-    return torch.stack(cores, dim=1).reshape(n,length,-1), init
-
-
 class SuikaMirrorPPOTrainer:
     """
     GPU-Batched Multi-Thread Online PPO Trainer reusing `data/workers/worker0..15`.
@@ -547,15 +522,12 @@ class SuikaMirrorPPOTrainer:
             for p in self.rollout_net.parameters():
                 p.requires_grad_(False)
 
-        # 采样和训练可在不同设备上进行，两端始终使用相同的冻结 BC 权重。
+        # 人类对战模型固定在采样设备，KL 关闭时无需在训练卡上额外常驻一份。
         self.anchor_net = SuikaPolicyVNext(self.model_cfg).to(self.rollout_device).eval()
         self.anchor_net.load_state_dict(anc_pkg["model"], strict=True)
         self.anchor_net.requires_grad_(False)
         self.rollout_anchor_net = self.anchor_net
-        self._bc_net = self.anchor_net
-        if self.device != self.rollout_device:
-            from copy import deepcopy
-            self._bc_net = deepcopy(self.anchor_net).to(self.device)
+        self.teachers = TeacherBank(cfg, self.anchor_net, self.device)
 
         self.actor_opt, self.critic_opt = build_actor_and_critic_optimizers(
             self.net,
@@ -594,7 +566,7 @@ class SuikaMirrorPPOTrainer:
         self.total_env_crashes: int = 0
         self._last_heartbeat: float = 0.0
 
-        self._anchor_states = {}
+        self._anchor_states = self.teachers.primary_states
         self._vnext_rival_nets: "OrderedDict[Tuple[str, int, int], Tuple[SuikaPolicyVNext, Optional[Any]]]" = OrderedDict()
         self._yidhar_rivals: "OrderedDict[Tuple[str, int, int], YidharV13SuikaRival]" = OrderedDict()
         self._jit_by_net_id: Dict[int, Optional[Any]] = {}
@@ -1002,7 +974,7 @@ class SuikaMirrorPPOTrainer:
                 self.critic_opt.load_state_dict(pkg["critic_optimizer"])
                 if "entropy_ctrl" in pkg:
                     self.entropy_ctrl.load_state_dict(pkg["entropy_ctrl"])
-        self._anchor_states.clear()
+        self.teachers.bind()
 
     def set_forced_probe_rival(self, rival: Optional[RivalSpec], probe_prob: float = 0.0) -> None:
         """
@@ -1751,8 +1723,8 @@ class SuikaMirrorPPOTrainer:
             )
 
         seat_keys = [(a.worker_id, a.stream_slot) for a in accs]
-        anc_core_chunks, anc_init_state = _advance_bc(
-            self._bc_net, self._anchor_states, seat_keys, x_chunks, rm, rrm)
+        anc_core_chunks, anc_init_state, secondary_core, entropy_core = self.teachers.prepare(
+            seat_keys, x_chunks, rm, rrm, calibrate=self.entropy_ctrl.target_entropy is None)
 
         cuts = [(i*T+t, st, core) for i, acc in enumerate(accs) for t, st, core in acc.trunc_features]
         cut_args = {}
@@ -1786,6 +1758,8 @@ class SuikaMirrorPPOTrainer:
             tail_bootstrap=tail_boot,
             active_frame=aframe,
             anchor_core=anc_core_chunks,
+            secondary_anchor_core=secondary_core,
+            entropy_ref_core=entropy_core,
             tail_valid_mask=tail_valid_mask,
             tail_st_det=tail_st_det,
             tail_core_det=tail_core_det,
@@ -1806,13 +1780,16 @@ class SuikaMirrorPPOTrainer:
         )
         metrics = ppo_update_chunks(
             self.net,
-            self._bc_net,
+            self.teachers.primary,
             self.actor_opt,
             self.critic_opt,
             batch,
             self.entropy_ctrl,
             clip_eps=self.cfg.clip_eps,
             kl_coef=self.cfg.kl_coef,
+            secondary_kl_net=self.teachers.secondary,
+            secondary_kl_coef=self.cfg.secondary_kl_coef,
+            entropy_ref_net=self.teachers.entropy_ref,
             kl_threat_scale=self.cfg.kl_threat_scale,
             gamma=self.cfg.gamma,
             gae_lambda=self.cfg.gae_lambda,
@@ -1826,6 +1803,8 @@ class SuikaMirrorPPOTrainer:
             assert_step0_ratio_tol=self.cfg.assert_step0_ratio_tol,
             seed=self.cfg.seed + self.update_idx,
         )
+        if self.entropy_ctrl.target_entropy is not None and self.teachers.entropy_ref is not None:
+            self.teachers.release_entropy()
         # Always sync weights (critic moves during warm-up and supplies tail V(s_T) bootstrap),
         # but only recompile the step_features JIT when the Actor/Encoder actually changed (`not is_warm`).
         self._sync_rollout_net(recompile_jit=(not is_warm))
@@ -1896,7 +1875,7 @@ class SuikaMirrorPPOTrainer:
             sl.cpp_match_active = False
             if isinstance(sl.env, SubprocSuikaMirrorEnv):
                 sl.env.cpp_reset_session()
-        self._anchor_states.clear()
+        self.teachers.clear_states()
 
         jobs: "deque[Dict[str, Any]]" = deque()
         for p_i in range(max(1, int(n_pairs))):

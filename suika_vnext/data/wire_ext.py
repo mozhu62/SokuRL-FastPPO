@@ -9,24 +9,48 @@ FLAGS_OFFSET = 7
 
 
 def max_ext_size(w):
-    return w.EXT_MAX + 4 * w.EXT_OBJ_CAP
+    # 有些旧适配器的 EXT_MAX 未计入两个网络尾段。保留其原有大包上限。
+    cap = min(256, w.EXT_OBJ_CAP)
+    body = w.EXT_MIN + 2 * cap * (48 + 15 * 16) + 8 + 5
+    return max(w.EXT_MAX, body) + 4 * cap
+
+
+def _body(w, seq, data):
+    if len(data) <= w.EXT_MAX:
+        return w.decode_ext(seq, data)
+    # 极端满框包单独解析元数据，不改第三方模块的常量。
+    flags = data[FLAGS_OFFSET]
+    if not flags & w.EXT_NET:
+        raise ValueError("oversized extension body")
+    pos = len(data) - (13 if flags & w.EXT_CONFIRMED else 8)
+    raw = bytearray(data[:pos])
+    raw[FLAGS_OFFSET] &= ~(w.EXT_NET | w.EXT_CONFIRMED)
+    base = w.decode_ext(seq, raw)
+    net = w.ExtNet(*struct.unpack_from("<4BH2B", data, pos))
+    if flags & w.EXT_CONFIRMED:
+        frame, count = struct.unpack_from("<IB", data, pos + 8)
+        net = replace(net, confirmed_frame=frame, confirmed_count=count)
+    return replace(base, flags=flags, net=net)
 
 
 def _decode(w, seq, data):
     if not w.EXT_MIN <= len(data) <= max_ext_size(w):
         raise ValueError("invalid extension size")
     _, _, _, _, flags, total0, total1, n0, n1 = w.EXT_HEAD.unpack_from(data)
-    if n0 > min(total0, w.EXT_OBJ_CAP) or n1 > min(total1, w.EXT_OBJ_CAP):
+    if flags & w.EXT_CONFIRMED and not flags & w.EXT_NET:
+        raise ValueError("confirmed frames require network metadata")
+    cap = min(w.EXT_OBJ_CAP, 256)
+    if n0 > min(total0, cap) or n1 > min(total1, cap):
         raise ValueError("invalid object counts")
     count = n0 + n1
     if not flags & EXT_OBJ_SEQ:
-        return w.decode_ext(seq, data)
+        return _body(w, seq, data)
     end = len(data) - 2 * count
     if end < w.EXT_MIN:
         raise ValueError("short sequence trailer")
     body = bytearray(data[:end])
     body[FLAGS_OFFSET] &= ~EXT_OBJ_SEQ
-    ext = w.decode_ext(seq, body)
+    ext = _body(w, seq, body)
     values = struct.unpack_from(f"<{count}h", data, end)
     if any(v < -1 for v in values):
         raise ValueError("object sequence exceeds int16")
@@ -67,10 +91,17 @@ def _receive(sock, w, seq, kind):
 
 
 def with_confirmed(sock, w, ext):
-    if not ext.flags & w.EXT_CONFIRMED or not ext.net.confirmed_count:
+    if not ext.flags & w.EXT_CONFIRMED:
+        return ext
+    if ext.net is None or not 0 <= ext.net.confirmed_count <= 16:
+        raise ValueError("invalid confirmed count")
+    if not ext.net.confirmed_count:
         return ext
     snaps = tuple(decode_confirmed_vnext(ext.seq, _receive(sock, w, ext.seq, w.CONFIRMED_KIND))
                   for _ in range(ext.net.confirmed_count))
+    if (snaps[-1].frame != ext.net.confirmed_frame or
+            any(a.frame >= b.frame for a,b in zip(snaps,snaps[1:]))):
+        raise ValueError("confirmed snapshot order mismatch")
     updated = replace(ext, confirmed=snaps)
     if hasattr(ext, "object_sequences"):
         object.__setattr__(updated, "object_sequences", ext.object_sequences)

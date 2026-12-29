@@ -17,7 +17,7 @@ BC = Path("runs/bc_v1_curriculum/s4/best_calibrated.pt")
 STAGE2 = Path("runs/bc_v1_curriculum/stage2/best_calibrated.pt")
 CHAMPION = "CHAMPION_SUIKA_MIRROR.pt"
 YIDHAR = Path(os.environ.get("SOKU_BLIND_OPPONENT_CKPT", Path(__file__).resolve().parents[1]/"external/yidhar_b88.pt"))
-MODEL_PATTERN = re.compile(r"((?:main|exp)_g)(\d+)", re.I)
+MODEL_PATTERN = re.compile(r"((?:main|exp)_[gr])(\d+)", re.I)
 
 
 def bridge_game_dir(port: int) -> Path | None:
@@ -105,22 +105,129 @@ class CatalogModel(NamedTuple):
     alias: str
     label: str
     path: Path
+    short: str = ""
 
 
 def extra_models(root=ROOT):
-    """只枚举冻结池中的专项陪练，避免展示学习器断点。"""
-    base = Path(root)/LEAGUE/"pool"
-    return [CatalogModel(p.stem, "[专项] " + p.stem, p)
-            for p in sorted(base.glob("exp_*.pt"))
-            if not MODEL_PATTERN.fullmatch(p.stem) and p.is_file()
-            and p.resolve().parent == base.resolve() and re.fullmatch(r"exp_[A-Za-z0-9_]+",p.stem)]
+    """只枚举可发布的文件。分支输入、训练断点与旧池的代号互不覆盖。"""
+    runs = Path(root)/"runs"
+    rows = []
+    def add(alias, label, path, short=""):
+        if path.is_file() and path.resolve().is_relative_to(runs.resolve()):
+            rows.append(CatalogModel(alias, label, path, short))
+
+    def milestones(base, series=""):
+        directory = base/"milestones"
+        prefix = series + ":" if series else ""
+        registry = directory/"registry.json"
+        active = None
+        if registry.is_file():
+            try:
+                data = json.loads(registry.read_text(encoding="utf-8-sig"))
+                active = data.get("active") if isinstance(data,dict) else None
+                entries = data.get("entries") if isinstance(data,dict) else None
+            except (OSError, ValueError):
+                entries = None
+            if isinstance(entries,dict):
+                for key, item in entries.items():
+                    if not isinstance(item,dict) or not isinstance(item.get("checkpoint"),str):
+                        continue
+                    path = directory/item["checkpoint"]
+                    if not path.resolve().is_relative_to(directory.resolve()):
+                        continue
+                    tag = "（当前教师）" if key == active else ""
+                    add(f"milestone:{prefix}{key}", f"[里程碑] {prefix}{key}{tag}", path, key)
+        else:
+            for path in sorted(directory.glob("*/model.pt")):
+                key = path.parent.name
+                add(f"milestone:{prefix}{key}", f"[里程碑] {prefix}{key}", path, key)
+        for path in sorted(directory.glob("*.pt")):
+            add(f"milestone:{prefix}{path.stem}", f"[里程碑] {prefix}{path.stem}", path, path.stem)
+
+    # 系列短名优先指向最新版本。只列本系列新模型，继承的 g 历史池不重复展示。
+    def version_key(base):
+        ver = base.name.removeprefix("league_suika_r_")
+        return (int(ver[1:]) if re.fullmatch(r"v\d+",ver) else -1, ver)
+
+    for base in sorted(runs.glob("league_suika_r_*"), key=version_key, reverse=True):
+        version = version_key(base)[1]
+        if not version:
+            continue
+        prefix = f"r:{version}:"
+        current = champion_info_for_dir(base).get("champion_id")
+        tag = f"（{current}）" if current else ""
+        add(prefix+"champion", f"[r] {version} 冠军{tag}", base/CHAMPION)
+        models = []
+        for path in (base/"pool").glob("*.pt"):
+            match = MODEL_PATTERN.fullmatch(path.stem)
+            if match and match[1].lower().endswith("_r"):
+                models.append((-int(match[2]), match[1].lower() != "main_r", path))
+            elif not match and path.stem.startswith("exp_"):
+                models.append((1, True, path))
+        for _, _, path in sorted(models):
+            add(prefix+path.stem, f"[r] {version} {path.stem}", path)
+        milestones(base, f"r:{version}")
+    milestones(runs)
+    milestones(Path(root)/LEAGUE, "mirror")
+    for path in sorted((runs/"stage3_trials").glob("*/final.pt"),
+                       key=lambda p: p.stat().st_mtime_ns, reverse=True):
+        key = path.parent.name
+        add("s3:"+key, "[S3] "+key, path, key)
+    for path in sorted((Path(root)/LEAGUE/"pool").glob("exp_*.pt")):
+        if not MODEL_PATTERN.fullmatch(path.stem):
+            add(path.stem, "[专项] "+path.stem, path)
+    for base in sorted(runs.glob("league_suika_s3_*"), reverse=True):
+        series = base.name.removeprefix("league_suika_s3_")
+        if not series:
+            continue
+        milestones(base, series)
+        info = champion_info_for_dir(base)
+        tag = f"（{info['champion_id']}）" if info.get("champion_id") else ""
+        add(f"s3:{series}:champion", f"[S3] {series} 冠军{tag}", base/CHAMPION)
+        def order(path):
+            match = MODEL_PATTERN.fullmatch(path.stem)
+            return (-int(match[2]) if match else 0, path.name)
+        for path in sorted((base/"pool").glob("*.pt"), key=order):
+            if MODEL_PATTERN.fullmatch(path.stem) or path.stem.startswith("exp_"):
+                tag = "S3" if MODEL_PATTERN.fullmatch(path.stem) else "专项"
+                add(f"s3:{series}:{path.stem}", f"[{tag}] {series} {path.stem}", path)
+    return rows
 
 
 def extra_model(alias, root=ROOT):
-    matches = [r for r in extra_models(root) if r.alias.casefold() == alias.casefold()]
+    name = alias.casefold()
+    rows = extra_models(root)
+    matches = [r for r in rows if r.alias.casefold() == name]
+    if not matches:
+        ref = re.fullmatch(r"(?:r:)?(r|main_r|exp_r)(\d+)", name)
+        if ref:
+            role = "exp_r" if ref[1] == "exp_r" else "main_r"
+            name = f"r:{role}{int(ref[2]):02d}"
+        if name.startswith("r:") and name.count(":") == 1:
+            key = name[2:]
+            for row in rows:
+                if not row.alias.startswith("r:"):
+                    continue
+                label = row.alias.rsplit(":", 1)[-1].casefold()
+                if label == key or (key == "latest" and label.startswith("main_r")):
+                    return row
+    if not matches and name.startswith("milestone:"):
+        matches = [r for r in rows if r.alias.startswith("milestone:") and
+                   r.short.casefold() == name.removeprefix("milestone:")]
+    if not matches:
+        matches = [r for r in rows if r.short and r.short.casefold() == name]
     if len(matches) != 1:
-        raise ValueError(f"无法识别模型 {alias!r}，请用 --list-models 查看")
-    return matches[0]
+        raise ValueError(f"无法唯一识别模型 {alias!r}，可用 --list-models 查询完整代号")
+    selected = matches[0]
+    # 列表刷新时不读取大权重，选中已登记里程碑后再核验快照与独立验收报告。
+    if selected.alias.startswith("milestone:") and selected.path.name == "model.pt":
+        from .rl.milestones import MilestoneRegistry
+        reg = MilestoneRegistry(selected.path.parents[2])
+        if reg.path.is_file():
+            item = reg.read()["entries"].get(selected.short)
+            if not item or reg._verify(item).resolve() != selected.path.resolve():
+                raise ValueError("里程碑记录发生变化，请刷新列表")
+    return selected
 
 
 def resolve_model(alias="champion", root=ROOT):
@@ -129,7 +236,7 @@ def resolve_model(alias="champion", root=ROOT):
     name = raw.lower()
     if name.endswith(".pt"):
         return Path(raw).expanduser()
-    if name in ("bc", "s4"):
+    if name in ("bc", "s4", "stage3"):
         return root/BC if (root/BC).is_file() or not (root/STAGE2).is_file() else root/STAGE2
     if name in ("yidhar", "yidhar_b88"):
         return YIDHAR

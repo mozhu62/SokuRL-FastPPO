@@ -95,6 +95,8 @@ flowchart TD
 
 设置 `SOKU_AI_PYTHON_DIR` 指向包含 `soku_ai` 子目录的路径。请自行提供兼容实现及其游戏知识表。采集需要 `protocol`、`wire_cache`、`game_knowledge`、`object_triggers` 等接口，特征和标签使用 `features_v13` 与动作表。部分实机路径还使用 `env`、`predict_v13`。请以各入口的延迟导入为准，缺失适配器时无法直接采集真实对局。
 
+网战确认帧还要求 `protocol` 支持 `ExtNet`、`ConfirmedFrame`、`ConfirmedHistory`、`EXT_NET`、`EXT_CONFIRMED`、`CONFIRMED_KIND` 与 `CONFIRMED_HEAD`。请使用兼容版本。桥接未提供确认快照时，实机端仍可走延迟观测。对象序列尾段由本项目的 [wire_ext.py](../suika_vnext/data/wire_ext.py) 解码，无需改动参考包。
+
 ### 1.3 录像清单
 
 `scripts/build_vnext_manifest.py` 接受 JSONL。每行提供 `id`、`sha256`、`relpath`、`p1_id`、`p2_id`、`ratings` 两侧评分。`names` 是双方昵称列表，`set`、`source`、`startedAt` 可用于分组。使用相对于录像目录的路径，先检查实际文件存在，并用稳定的匿名代号代替玩家昵称。相同录像去重，同组对局应归于同一分区。

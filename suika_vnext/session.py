@@ -175,6 +175,27 @@ def compile_step_features_jit(
 
 
 class _LiveControls:
+    def clone_state(self) -> dict:
+        # 协议帧是冻结的值对象，保留引用即可。队列与模型缓冲必须独立。
+        return dict(temporal=self._clone_temporal(), executor=self.executor.clone_state(),
+                    prev_view=self._prev_view, inflight=tuple(self._inflight_world_q),
+                    total_frames=self.total_frames, decision_frames=self.decision_frames,
+                    busy_frames=self.busy_frames)
+
+    def restore_state(self, snap: dict) -> None:
+        self.restore_temporal_state(snap)
+        self.executor.restore_state(snap["executor"])
+        self._prev_view = snap["prev_view"]
+        self._inflight_world_q.clear()
+        self._inflight_world_q.extend(snap["inflight"])
+        self.total_frames = snap["total_frames"]
+        self.decision_frames = snap["decision_frames"]
+        self.busy_frames = snap["busy_frames"]
+
+    def reconcile_silent_hold(self, prev_view, cur_frame, side: int) -> bool:
+        return self.executor.reconcile_silent_hold(prev_view, cur_frame, side)
+
+
     def _reset_controls(self, *, match: bool) -> None:
         self.executor.clear()
         self._prev_view = None
@@ -276,6 +297,20 @@ class CppLiveAgentSession(_LiveControls):
     def reset_round(self) -> None:
         self._lib.reset_round(self._handle())
         self._reset_controls(match=False)
+
+    def _clone_temporal(self):
+        arrays = tuple(np.empty_like(a) for a in self._snapshot)
+        step = self._lib.get_snapshot(self._handle(), *arrays)
+        return (*arrays, step)
+
+    def restore_temporal_state(self, snap: dict) -> None:
+        # ctypes 直接读取指针，不允许把错误形状、步长或 dtype 交给原生接口。
+        h, k, v, valid, step = snap["temporal"]
+        arrays = (h, k, v, valid)
+        if any(not isinstance(a, np.ndarray) or a.shape != base.shape or a.dtype != base.dtype
+               or not a.flags.c_contiguous for a, base in zip(arrays, self._snapshot)):
+            raise ValueError("回滚缓存与当前模型不匹配")
+        self._lib.set_snapshot(self._handle(), *arrays, step)
 
     def rglru_norm(self) -> float:
         self._lib.get_snapshot(self._handle(), *self._snapshot)
@@ -407,6 +442,15 @@ class LiveAgentSession(_LiveControls):
         rm = torch.ones((1,), dtype=torch.bool, device=self.device)
         self.state = self.state.reset_round_where(rm)
         self._reset_controls(match=False)
+
+    @torch.no_grad()
+    def _clone_temporal(self):
+        return self.state.clone()
+
+    @torch.no_grad()
+    def restore_temporal_state(self, snap: dict) -> None:
+        # step_features 可以原地写缓存，倒带后的重算不能修改环内历史。
+        self.state = snap["temporal"].clone()
 
     def rglru_norm(self) -> float:
         return float(self.state.rglru_h.detach().float().norm().item())

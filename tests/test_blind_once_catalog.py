@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts import battle_web as web, eval_blind_once as once, eval_highcost_sparring as base
 from suika_vnext import live_catalog as catalog
-from suika_vnext.rl.highcost_files import digest as sha256
+from suika_vnext.rl.milestones import MilestoneRegistry, sha256
 
 
 class LocalTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class LocalTests(unittest.TestCase):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root=Path(tmp.name)
-        self.trial=self.file(catalog.LEAGUE/"pool/exp_highcost_v1.pt")
+        self.trial=self.file("runs/stage3_trials/p2_b_kl003/final.pt")
         self.opponent=self.file("yidhar_b88.pt")
 
     def file(self, name):
@@ -31,39 +31,65 @@ class LocalTests(unittest.TestCase):
 
     def test_catalog_namespaces_and_fallback(self):
         legacy=self.file(catalog.LEAGUE/"pool/main_g49.pt")
-        self.file(catalog.LEAGUE/"active_learner/internal.pt")
-        self.file(catalog.LEAGUE/"generations/interrupted.pt")
+        specialist=self.file(catalog.LEAGUE/"pool/exp_highcost_v1.pt")
+        milestone=self.file("runs/milestones/m52.pt")
+        newer=self.file("runs/league_suika_s3_v1/pool/main_g49.pt")
+        champ=self.file("runs/league_suika_s3_v1/"+catalog.CHAMPION)
+        (champ.parent/"CHAMPION.json").write_text('{"champion_id":"main_g49"}')
+        self.file("runs/stage3_trials/p2_b_kl003/inputs/internal.pt")
+        self.file("runs/stage3_trials/incomplete/interrupted.pt")
+        self.file("runs/league_suika_s3_v1/active_learner/main_resume.pt")
         for key,path in [("latest",legacy),("g49",legacy),("champion",legacy),
-                         ("bc",self.root/catalog.BC),("exp_highcost_v1",self.trial),
-                         (str(self.trial),self.trial)]:
+                         ("stage3",self.root/catalog.BC),("s3:p2_b_kl003",self.trial),
+                         ("p2_b_kl003",self.trial),("exp_highcost_v1",specialist),
+                         ("m52",milestone),("milestone:m52",milestone),
+                         ("s3:v1:main_g49",newer),("s3:v1:champion",champ),(str(self.trial),self.trial)]:
             self.assertEqual(catalog.resolve_model(key,self.root),path)
         listing=web.model_list(self.root)
         self.assertEqual(listing["mains"],["main_g49"])
         self.assertEqual(listing["exploiters"],[])
-        self.assertEqual(len(listing["extra_models"]),1)
+        self.assertEqual(len(listing["extra_models"]),5)
         labels=catalog.model_listing(self.root)
-        self.assertIn("[专项] exp_highcost_v1",labels)
+        for text in ("[S3] p2_b_kl003","[里程碑] m52","[专项] exp_highcost_v1","v1 冠军（main_g49）"):
+            self.assertIn(text,labels)
         self.assertNotIn("interrupted",labels)
         self.assertNotIn("internal",labels)
 
     def test_specialist_removed_and_invalid_names(self):
+        specialist = self.file(catalog.LEAGUE/"pool/exp_highcost_v1.pt")
         self.assertRaises(ValueError,catalog.resolve_model,"exp_../bad",self.root)
-        self.trial.unlink()
+        specialist.unlink()
         self.assertRaises(ValueError,catalog.resolve_model,"exp_highcost_v1",self.root)
+
+    def test_registered_teacher_and_ambiguous_name(self):
+        run=self.root/catalog.LEAGUE
+        report=self.root/"accept.json"
+        report.write_text(json.dumps(dict(accepted=True,independent=True,generation=52,
+                                          candidate_sha256=sha256(self.trial))))
+        reg=MilestoneRegistry(run)
+        reg.register("m52",self.trial,generation=52,report=report,expected_sha256=sha256(self.trial))
+        path=reg.promote("m52")
+        self.assertEqual(catalog.resolve_model("milestone:m52",self.root),path)
+        self.assertIn("当前教师",catalog.model_listing(self.root))
+        self.file("runs/stage3_trials/m52/final.pt")
+        self.assertRaises(ValueError,catalog.resolve_model,"m52",self.root)
+        self.assertEqual(catalog.resolve_model("milestone:mirror:m52",self.root),path)
+        path.write_bytes(b"changed")
+        self.assertRaises(ValueError,catalog.resolve_model,"milestone:mirror:m52",self.root)
 
     def test_launch_in_three_modes(self):
         for mode in ("local","netplay","duel"):
             data=dict(mode=mode)
             if mode=="duel":
-                data.update(p1="exp_highcost_v1",p2="exp_highcost_v1")
+                data.update(p1="s3:p2_b_kl003",p2="s3:p2_b_kl003")
             else:
-                data["model"]="exp_highcost_v1"
+                data["model"]="s3:p2_b_kl003"
             cmd,label=web.command_for(data,self.root)
             self.assertIn(str(self.trial),cmd)
-            self.assertIn("[专项] exp_highcost_v1",label)
+            self.assertIn("[S3] p2_b_kl003",label)
             if mode=="duel":
                 self.assertEqual(cmd[cmd.index("--p2-kind")+1],"vnext")
-        for bad in ("exp_../leak", "missing", "exp_highcost_fake", "--model"):
+        for bad in ("s3:../leak", "s3:missing", "exp_highcost_fake", "--model"):
             self.assertRaises(web.RequestError,web.checked_model,bad,self.root,False)
         self.trial.unlink()
         self.assertFalse(web.model_list(self.root)["extra_models"])
@@ -72,7 +98,7 @@ class LocalTests(unittest.TestCase):
         for args in (["--worker","0"],["--worker","16"],["--worker","17"],["--worker","20"],
                      ["--matches","3"],["--matches","0"],["--report",str(self.trial)]):
             with self.assertRaises(SystemExit),redirect_stderr(io.StringIO()):
-                once.arguments(["--candidate","exp_highcost_v1",*args])
+                once.arguments(["--candidate","s3:p2_b_kl003",*args])
 
     def run_exam(self, *, missing=False):
         worker=self.root/"worker18"
@@ -110,9 +136,9 @@ class LocalTests(unittest.TestCase):
              patch.object(once.blind.VNextFastInferLib,"is_available",return_value=False), \
              patch.object(once.blind,"_PyTorchVNextSeat"), \
              patch.object(once.blind._EvalWorkerSlot,"play_bo3",play), \
-             patch.object(once,"resolve_model",side_effect=lambda name: self.trial if name == "exp_highcost_v1" else self.opponent), \
+             patch.object(once,"resolve_model",side_effect=lambda name: self.trial if name.startswith("s3:") else self.opponent), \
              redirect_stdout(stdout),redirect_stderr(io.StringIO()) as err:
-            rc=once.main(["--candidate","exp_highcost_v1","--workers-root",str(self.root),"--report",str(report)])
+            rc=once.main(["--candidate","s3:p2_b_kl003","--workers-root",str(self.root),"--report",str(report)])
         self.assertEqual(rc,int(missing))
         self.assertEqual(order,["close"])
         self.assertIn("警告",err.getvalue())

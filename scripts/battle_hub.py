@@ -22,6 +22,8 @@ def build_parser():
     parser.add_argument("--model", default="champion")
     parser.add_argument("--side", type=int, choices=[0,1], default=1)
     parser.add_argument("--greedy", action="store_true")
+    parser.add_argument("--reaction-frames", type=int, choices=range(31), default=0, metavar="0..30",
+                        help="本地或网战时延迟对手观测的帧数")
     start = parser.add_mutually_exclusive_group()
     start.add_argument("--attach-only", dest="launch", action="store_false")
     start.add_argument("--launch-game", dest="launch", action="store_true")
@@ -37,6 +39,8 @@ def build_parser():
 def build_command(args):
     prefix = [sys.executable, "-B", "-u"]
     if args.mode == "duel":
+        if args.reaction_frames:
+            raise ValueError("双 AI 观战不支持反应帧设置")
         cmd = prefix + [str(ROOT/"scripts/watch_duel.py")]
         for key in ("p1", "p2"):
             value = getattr(args, key)
@@ -54,6 +58,8 @@ def build_command(args):
         cmd += ["--side", str(args.side)]
     if args.greedy:
         cmd.append("--greedy")
+    if args.reaction_frames:
+        cmd += ["--reaction-frames", str(args.reaction_frames)]
     return cmd
 
 

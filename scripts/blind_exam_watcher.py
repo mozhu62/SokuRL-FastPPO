@@ -8,7 +8,7 @@ PPO training:
   - Runs at low CPU priority (`qos="gaming"`, `torch.set_num_threads(2)`, CPU only) and evaluates the V-Next
     candidate via pure-C++ AVX2 `VNextFastInfer.dll` when available so it never contends for GPU or high-priority
     training cores.
-  - Watches `<out>/pool/main_g*.pt`, evaluates every `--every-gens` generations (default: `5`, i.e. `g00, g05, ...`)
+  - 按 league_state.json 中的系列前缀筛选冻结 Main，默认每 5 代盲测一次，
     using symmetric paired `1P + 2P` BO3 matches (`--pairs 4` -> 8 BO3 by default), deduplicates against
     `<out>/blind_exam_log.jsonl`, atomically updates `<out>/blind_exam_summary.json`, and exits cleanly when
     `<out>/STOP` appears (or immediately after pending exams with `--once`).
@@ -54,7 +54,7 @@ from suika_vnext.session import LiveAgentSession
 from suika_vnext.training.checkpoint import load_bc_checkpoint
 
 DEFAULT_YIDHAR_B88 = Path(os.environ.get("SOKU_BLIND_OPPONENT_CKPT", Path(__file__).resolve().parents[1]/"external/yidhar_b88.pt"))
-_MAIN_SNAP_RE = re.compile(r"^main_g(\d+)\.pt$")
+_MAIN_SNAP_RE = re.compile(r"^main_([a-z])(\d+)\.pt$")
 
 
 def discover_exam_candidates(
@@ -65,20 +65,23 @@ def discover_exam_candidates(
     only_latest: bool = False,
 ) -> List[Tuple[int, str, Path]]:
     """
-    只评估已冻结的主模型，按代数间隔抽取。
+    只考当前系列，按系列内编号计算间隔，避免新档重考继承来的旧 Main。
     """
     if not pool_dir.is_dir():
         return []
     done = completed_ids or set()
+    state_path = pool_dir.parent/"league_state.json"
+    prefix = (json.loads(state_path.read_text(encoding="utf-8-sig")).get("agent_prefix","g")
+              if state_path.is_file() else "g")
     step = max(1, int(every_gens))
     found: List[Tuple[int, str, Path]] = []
     for p in pool_dir.iterdir():
         if not p.is_file():
             continue
         m = _MAIN_SNAP_RE.match(p.name)
-        if not m:
+        if not m or m[1] != prefix:
             continue
-        gen = int(m[1])
+        gen = int(m[2])
         if (gen % step) != 0:
             continue
         aid = p.stem
@@ -482,7 +485,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--opp-ckpt", default=str(DEFAULT_YIDHAR_B88), help="Read-only external benchmark checkpoint")
     p.add_argument("--opp-kind", choices=("yidhar_v13", "vnext"), default="yidhar_v13")
     p.add_argument("--opp-id", default="yidhar_b88_suika")
-    p.add_argument("--every-gens", type=int, default=5, help="Examine every N generations (default: 5 -> g00, g05, g10...)")
+    p.add_argument("--every-gens", type=int, default=5, help="按当前系列编号每隔 N 代盲测一次，默认 5 代")
     p.add_argument("--pairs", type=int, default=4, help="换边配对数，4 对为 8 场，8 对为 16 场")
     p.add_argument("--benchmark", nargs=3, action="append", metavar=("ID", "KIND", "CKPT"),
                    help="额外只读基准，支持重复指定，使用同一组隔离槽位顺序运行")
@@ -531,6 +534,8 @@ def main() -> int:
         if kind not in ("yidhar_v13", "vnext") or not Path(path).is_file():
             raise ValueError(f"Set SOKU_BLIND_OPPONENT_CKPT or --opp-ckpt. Invalid benchmark {kind}: {path}")
 
+    if (out_dir/".lineage-repair-pending.json").exists():
+        raise RuntimeError("离线修复尚未完成，禁止启动盲测")
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "blind_exam_watcher.pid").write_text(str(os.getpid()), encoding="utf-8")
 

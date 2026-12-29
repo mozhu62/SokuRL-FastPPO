@@ -21,6 +21,9 @@ Performance architecture:
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
+
+VNEXT_NET_LAG_CAP = 9
 from collections import deque
 from typing import Any, Sequence
 
@@ -422,6 +425,17 @@ class LiveFeatureBuilderVNext:
             self.seg_first = item
         self.seg.append(item)
 
+    def rewind_to(self, frame_time: int) -> None:
+        """删除从重算帧开始的旧观测，随后由调用者推入校正帧。"""
+        while self.seg:
+            stamp = getattr(self.seg[-1][1], "time", None)
+            if stamp is None or stamp < frame_time:
+                break
+            self.seg.pop()
+            self.t -= 1
+        if not self.seg:
+            self.seg_first = None
+
     def replace_last(self, frame: Any, ext: Any) -> None:
         """Replace newest frame on giuroll rollback delay-raise duplicate frame number."""
         if not self.seg:
@@ -442,6 +456,8 @@ class LiveFeatureBuilderVNext:
         F = np.zeros((1, 2, FC_DIM), dtype=np.int64)
         Fxy = np.zeros((1, 2, 2), dtype=np.float64)
         for fr, ex, sd, vis in ((f, e_now, side, True), (fo, e_old, 1 - side, opp_known)):
+            if fr is None:
+                continue
             p = fr.players[sd]
             F[0, sd, FC_VIS] = 1 if (vis and p.face != 0) else 0
             F[0, sd, FC_ACT] = p.action
@@ -467,6 +483,8 @@ class LiveFeatureBuilderVNext:
         pend_world: Sequence[Sequence[int]] | None = None,
         opp_snapshot: tuple[Any, Any] | None = None,
         opp_prev_frame: Any = None,
+        feature_lag: int | None = None,
+        strict_opp_delay: bool = False,
     ) -> dict[str, np.ndarray]:
         """
         Assemble `[1, ...]` V-Next feature dict for the newest pushed frame.
@@ -491,6 +509,8 @@ class LiveFeatureBuilderVNext:
         confirmed = opp_snapshot is not None
         lag_i = 0 if lag <= 0 else int(lag)
         ready = (seg_len > lag_i) if ready_override is None else bool(ready_override and seg_len > 0)
+        if strict_opp_delay and not confirmed:
+            ready = ready and seg_len > lag_i
         if confirmed:
             ready = True
             old = opp_snapshot
@@ -505,8 +525,13 @@ class LiveFeatureBuilderVNext:
         opp_i = 1 - side_i
 
         me_p = f.players[side_i]
-        op_p_now = f.players[opp_i]
-        op_p = fo.players[opp_i]
+        # 未就绪时连己方弹幕的触发上下文也不能带入对手首帧。
+        if strict_opp_delay and not ready:
+            fo = e_old = None
+            op_p = SimpleNamespace(face=0,character=-1,action=0,x=0,y=0,vx=0,vy=0,spirit=0)
+        else:
+            op_p = fo.players[opp_i]
+        op_p_now = op_p if strict_opp_delay else f.players[opp_i]
 
         ext_me = e_now is not None
         opp_known = bool(ready and op_p.face != 0)
@@ -537,7 +562,7 @@ class LiveFeatureBuilderVNext:
         me_act = int(me_p.action)
         op_act = int(op_p.action)
 
-        # 动作与对象使用各自观测帧的角色，身份嵌入和手牌使用当前帧。0 留给未知角色。
+        # 动作与对象使用各自观测帧的角色，严格模式下身份和手牌也使用同一历史帧。0 留给未知角色。
         me_c_ok = 0 <= me_char < 20
         op_c_ok = 0 <= op_char_now < 20
         op_valid = opp_known and 0 <= op_char < 20
@@ -630,6 +655,10 @@ class LiveFeatureBuilderVNext:
         else:
             lag_eff = lag_i if ready else (seg_len - 1 if seg_len > 0 else 0)
             prev_f = seg[-2 - lag_eff][0] if seg_len > lag_eff + 1 else None
+        # 先按真实帧距选历史和前一帧，只限制外推和延迟编码。
+        if feature_lag is not None or strict_opp_delay:
+            lag_eff = min(lag_eff, VNEXT_NET_LAG_CAP,
+                          lag_eff if feature_lag is None else max(0, int(feature_lag)))
         prev_ok = prev_f is not None
         ovy_prev = float(prev_f.players[opp_i].vy) if prev_ok else 0.0
 
@@ -807,7 +836,7 @@ class LiveFeatureBuilderVNext:
         cloudy_w = r["cloudy_w"]
 
         me_cards = me_p.cards
-        op_cards = (no_card, no_card, no_card, no_card, no_card) if weather_id == r["mv_w"] else op_p_now.cards
+        op_cards = (no_card, no_card, no_card, no_card, no_card) if weather_id == r["mv_w"] or (strict_opp_delay and not opp_known) else op_p_now.cards
 
         me_c_hi = me_char << 16 if me_c_ok else 0
         op_c_hi = op_char_now << 16 if op_c_ok else 0
@@ -829,7 +858,7 @@ class LiveFeatureBuilderVNext:
                     ci_op[k] = card_lut.get(op_c_hi | ok_c, 0)
 
         card_list: list[float] = []
-        ep_now_op = e_now.players[opp_i] if ext_me else None
+        ep_now_op = op_ep if strict_opp_delay else (e_now.players[opp_i] if ext_me else None)
         for cards_t, ci_l, ep_s in ((me_cards, ci_me, me_ep), (op_cards, ci_op, ep_now_op)):
             n_has = 0
             for k in range(5):
@@ -854,8 +883,11 @@ class LiveFeatureBuilderVNext:
                 card_list.extend(card_sem3[ci_k])
                 card_list.extend(card_func[ci_k])
 
-        if ext_me:
+        if ext_me or strict_opp_delay:
             for ep_s in (me_ep, ep_now_op):
+                if ep_s is None:
+                    card_list.extend((0.,)*4)
+                    continue
                 cg = float(ep_s.card_gauge) / 500.0
                 cc = float(ep_s.card_count)
                 card_list.extend((cg, cc * 0.2, 1.0 - cg, 1.0 if cc >= 5.0 else 0.0))

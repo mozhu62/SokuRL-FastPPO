@@ -3,8 +3,8 @@ Layer 3 (`suika_vnext.rl.ppo_loss`): Exact 3-Branch Analytical Forward KL (`Alph
 SAC Dual Adaptive Entropy (`Haarnoja Eq. 18`), Segmented Round-Boundary GAE, and Decoupled
 `HLGaussCritic` + Clipped Surrogate Recurrent PPO Updater for `SuikaPolicyVNext`.
 
-Enforces all mathematical invariants from `docs/PPO_TRAINING_ARCHITECTURE.md`:
-  1. Actor PPO Surrogate, Analytical Forward KL `D_KL(pi_BC || pi_theta)`, and Action-Tree Entropy
+训练约束见 `docs/PPO_TRAINING_ARCHITECTURE.md`，多教师配置见 `docs/TRAINING_SYSTEM_PLAYBOOK.md`。
+  1. Actor PPO Surrogate, Analytical Forward KL `D_KL(pi_teacher || pi_theta)`, and Action-Tree Entropy
      are evaluated EXCLUSIVELY on Semi-MDP decision frames (`decision_made == True`), passing the
      exact recorded `charge_lock_btn` so `Epoch-0, Step-0` importance ratio equals `1.000000`.
   2. `HLGaussCritic` (`[-5.0, +5.0]`, 81 bins) updates on 100% of active battle frames using detached
@@ -313,6 +313,44 @@ class ChunkedRolloutBatch:
     trunc_indices: Optional[torch.Tensor] = None
     trunc_st: Optional[Dict[str, torch.Tensor]] = None
     trunc_core: Optional[torch.Tensor] = None
+    secondary_anchor_core: Optional[torch.Tensor] = None
+    entropy_ref_core: Optional[torch.Tensor] = None
+
+
+def gradient_probe(ppo, regularizer, params):
+    """读同一小批的两组 Actor 梯度，不写 .grad，不包含熵奖励或裁剪。"""
+    params = tuple(p for p in params if p.requires_grad)
+    def vector(loss):
+        if loss is None or not loss.requires_grad:
+            return None
+        grads = torch.autograd.grad(loss, params, retain_graph=True, allow_unused=True)
+        return torch.cat([(g if g is not None else torch.zeros_like(p)).detach().reshape(-1)
+                          for p, g in zip(params, grads)]).float()
+
+    a, b = vector(ppo), vector(regularizer)
+    zero = ppo.new_zeros((), dtype=torch.float32)
+    na = zero if a is None else torch.linalg.vector_norm(a)
+    nb = zero if b is None else torch.linalg.vector_norm(b)
+    cosine = zero if a is None or b is None else (a @ b) / (na * nb).clamp_min(1e-30)
+    values = torch.stack((na, nb, cosine.clamp(-1., 1.))).tolist()
+    return {key: v if math.isfinite(v) else None for key, v in
+            zip(("ppo_grad_norm", "kl_grad_norm", "ppo_kl_grad_cos"), values)}
+
+
+def _probe_chunk(actor_terms, indexes, active):
+    chosen = active.any(dim=1).nonzero(as_tuple=True)[0][:1]
+    return actor_terms(indexes.index_select(0, chosen), active.index_select(0, chosen), measuring=True)
+
+
+def weighted_kl(primary, secondary, primary_coef, secondary_coef, threat, threat_scale):
+    """先分别按威胁帧权重取均值，再加权求和，保持原主教师日志的口径。"""
+    def mean(term):
+        if threat_scale != 1.0:
+            term = term * torch.where(threat, term.new_tensor(float(threat_scale)), term.new_tensor(1.0))
+        return term.mean()
+    if not secondary_coef:
+        return primary_coef * mean(primary) if primary_coef else primary.new_zeros(())
+    return primary_coef * mean(primary) + secondary_coef * mean(secondary)
 
 
 def ppo_update_chunks(
@@ -325,6 +363,9 @@ def ppo_update_chunks(
     *,
     clip_eps: float = 0.20,
     kl_coef: float = 0.06,
+    secondary_kl_net: Optional[SuikaPolicyVNext] = None,
+    secondary_kl_coef: float = 0.0,
+    entropy_ref_net: Optional[SuikaPolicyVNext] = None,
     kl_threat_scale: float = 1.0,
     gamma: float = 0.999,
     gae_lambda: float = 0.97,
@@ -350,9 +391,12 @@ def ppo_update_chunks(
     dev = next(net.parameters()).device
     net.eval()  # deterministic `extra_dropout_p=0.0` parity with live `LiveAgentSession`!
     if kl_coef and anchor_net is None:
-        raise ValueError("启用 Forward KL 需要固定 BC 模型")
+        raise ValueError("启用主 KL 必须提供教师")
+    if secondary_kl_coef and (secondary_kl_net is None or batch.secondary_anchor_core is None):
+        raise ValueError("启用第二 KL 必须提供独立的教师状态")
     if kl_coef:
         anchor_net.eval()
+    probe = dict(ppo_grad_norm=None, kl_grad_norm=None, ppo_kl_grad_cos=None)
     head_ent = {f"ent_{k}": 0. for k in ("intent", "dir", "btn", "trig", "hold")}
 
     N_c = batch.reset_mask.shape[0]
@@ -375,8 +419,11 @@ def ppo_update_chunks(
             return_state=False,
         )
         # 兼容直接调用旧接口的训练器，首次校准可复用它提供的锚点特征。
-        anc_core_all = batch.anchor_core
-        if (kl_coef or entropy_ctrl.target_entropy is None) and anc_core_all is None and anchor_net is not None:
+        legacy_ref = entropy_ctrl.target_entropy is None and entropy_ref_net is None
+        anc_core_all = batch.anchor_core if kl_coef or legacy_ref else None
+        if legacy_ref and batch.entropy_ref_core is not None and not kl_coef:
+            anc_core_all = batch.entropy_ref_core
+        if (kl_coef or legacy_ref) and anc_core_all is None and anchor_net is not None:
             anc_core_all, _, _, _ = anchor_net.forward_sequence(
                 batch.x_chunks,
                 extra_dropout_p=0.0,
@@ -409,7 +456,8 @@ def ppo_update_chunks(
                     f"PPO Step-0 log_prob isomorphism violated! max |lp_0 - old_lp| = {init_lp_diff:.6f} > {assert_step0_ratio_tol}"
                 )
             if entropy_ctrl.target_entropy is None:
-                ref, ref_core = anchor_net, anc_core_all
+                ref = entropy_ref_net if entropy_ref_net is not None else anchor_net
+                ref_core = batch.entropy_ref_core if entropy_ref_net is not None else anc_core_all
                 if ref is None or ref_core is None:
                     raise ValueError("首次熵校准缺少参考模型或时序特征")
                 _, anc_ent_0 = ref.evaluate_actions(
@@ -539,8 +587,8 @@ def ppo_update_chunks(
     if is_critic_warmup or n_decisions == 0 or int(actor_epochs) <= 0:
         return {
             "warmup_only": True,
-            **head_ent, "alpha_ent_bound": entropy_ctrl.alpha_bound,
-            "kl_regularizer": 0.0,
+            **probe, **head_ent, "alpha_ent_bound": entropy_ctrl.alpha_bound,
+            "secondary_forward_kl": 0.0, "kl_regularizer": 0.0,
             "decisions": n_decisions,
             "frames": N_frames,
             "init_lp_diff": round(init_lp_diff, 6),
@@ -564,6 +612,7 @@ def ppo_update_chunks(
     cur_alpha = entropy_ctrl.alpha
     pol_losses: list[float] = []
     fkl_vals: list[float] = []
+    secondary_vals = []
     penalty_vals = []
     actor_params = [p for n, p in net.named_parameters() if not n.startswith("critic.")]
     fkl_parts_acc: Dict[str, list[float]] = {k: [] for k in ("kl_intent", "kl_dir", "kl_btn", "kl_trig", "kl_hold")}
@@ -588,7 +637,7 @@ def ppo_update_chunks(
             )
         return LiveStateVNext(rglru_h=h_s, kv_cache=kv_s)
 
-    def actor_terms(c_idx, act_sub):
+    def actor_terms(c_idx, act_sub, *, measuring=False):
         x_sub = {k: v.index_select(0, c_idx) for k, v in batch.x_chunks.items()}
         st_sub = _slice_state(batch.init_state, c_idx)
         rm_sub = batch.reset_mask.index_select(0, c_idx)
@@ -626,26 +675,28 @@ def ppo_update_chunks(
         )
         log_ratio = (new_lp - old_lp_a).clamp(-20.0, 20.0)
         ratio = log_ratio.exp()
-        k3 = float(((ratio - 1.0) - log_ratio).detach().mean().item())
-        if target_kl > 0.0 and k3 > 2.5 * float(target_kl):
-            return k3, None
+        if not measuring:
+            k3 = float(((ratio - 1.0) - log_ratio).detach().mean().item())
+            if target_kl > 0.0 and k3 > 2.5 * float(target_kl):
+                return k3, None
         surr1 = ratio * adv_norm
         surr2 = ratio.clamp(1.0 - float(clip_eps), 1.0 + float(clip_eps)) * adv_norm
         surrogate_loss = -torch.minimum(surr1, surr2).mean()
 
-        if kl_coef:
-            fkl_elem, fkl_parts = compute_tree_forward_kl(
-                net, anchor_net, f_cur_a, anc_core_all.index_select(0, c_idx)[act_sub],
+        def teacher_term(teacher, core):
+            return compute_tree_forward_kl(
+                net, teacher, f_cur_a, core.index_select(0,c_idx)[act_sub],
                 iy_a, dy_a, by_a, tr_a, charge_lock_btn=lock_a,
                 charge_continue_threshold=charge_continue_threshold)
-            weighted = fkl_elem
-            if kl_threat_scale != 1.0:
-                weighted = weighted * torch.where(thr_a, float(kl_threat_scale), 1.0)
-            penalty = kl_coef * weighted.mean()
-        else:
-            penalty = fkl_elem = surrogate_loss.new_zeros(())
-            fkl_parts = {}
-        return k3, (surrogate_loss, penalty, ent_a.mean(), fkl_elem, fkl_parts, ratio)
+
+        zero = surrogate_loss.new_zeros(())
+        fkl_elem, fkl_parts = teacher_term(anchor_net, anc_core_all) if kl_coef else (zero,{})
+        secondary = teacher_term(secondary_kl_net, batch.secondary_anchor_core)[0] if secondary_kl_coef else zero
+        penalty = weighted_kl(fkl_elem, secondary, kl_coef, secondary_kl_coef, thr_a, kl_threat_scale)
+
+        if measuring:
+            return gradient_probe(surrogate_loss, penalty, actor_params)
+        return k3, (surrogate_loss, penalty, ent_a.mean(), fkl_elem, fkl_parts, secondary, ratio)
 
     for a_ep in range(int(actor_epochs)):
         perm_c = torch.randperm(N_c, generator=g_rng).to(dev)
@@ -662,7 +713,10 @@ def ppo_update_chunks(
             if terms is None:
                 kl_stopped = True
                 break
-            surrogate_loss, penalty, ent_mean, fkl_elem, fkl_parts, ratio = terms
+            surrogate_loss, penalty, ent_mean, fkl_elem, fkl_parts, secondary, ratio = terms
+            if not pol_losses:
+                # 探针仅重放一个有决策的完整时序块，保留真实记忆和优势，避免二次反传整批。
+                probe = _probe_chunk(actor_terms, c_idx, act_sub)
             actor_loss = surrogate_loss + penalty - float(cur_alpha) * ent_mean
             actor_loss.backward()
             gn = float(torch.nn.utils.clip_grad_norm_(actor_params, float(grad_clip)).item())
@@ -670,6 +724,8 @@ def ppo_update_chunks(
 
             pol_losses.append(float(surrogate_loss.detach().item()))
             fkl_vals.append(float(fkl_elem.detach().mean().item()) if kl_coef else 0.)
+            if secondary_kl_coef:
+                secondary_vals.append(secondary.detach().mean())
             penalty_vals.append(penalty.detach())
             for pk_name, pv_t in fkl_parts.items():
                 fkl_parts_acc[pk_name].append(float(pv_t.mean().item()))
@@ -689,7 +745,8 @@ def ppo_update_chunks(
 
     return {
         "warmup_only": False,
-        **head_ent, "alpha_ent_bound": entropy_ctrl.alpha_bound,
+        **probe, **head_ent, "alpha_ent_bound": entropy_ctrl.alpha_bound,
+        "secondary_forward_kl": float(torch.stack(secondary_vals).mean()) if secondary_vals else 0.,
         "kl_regularizer": float(torch.stack(penalty_vals).mean()) if penalty_vals else 0.,
         "decisions": n_decisions,
         "frames": N_frames,
