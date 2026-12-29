@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320">
+  <defs>
+    <style>
+      .font { font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; }
+      .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+      .title { font-size: 18px; font-weight: 700; fill: #0F172A; }
+      .sub { font-size: 12px; fill: #475569; }
+      .stage-lbl { font-size: 11px; font-weight: 700; letter-spacing: 0.5px; }
+      .card-h { font-size: 14.5px; font-weight: 700; fill: #0F172A; }
+      .body { font-size: 11.5px; fill: #475569; }
+      .metric { font-size: 12px; font-weight: 700; }
+      .foot { font-size: 11px; fill: #64748B; }
+    </style>
+    <filter id="sh" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <rect x="2" y="2" width="1196" height="316" rx="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <text x="32" y="38" class="font title">三阶段训练演进路线与实测里程碑</text>
+  <text x="32" y="58" class="font sub">从人类录像模仿 → 人类约束种群自博弈 → 同起点对照实验放宽 KL → 机器进化突破对 5+ 实战强度</text>
+
+  <!-- Stage 1 -->
+  <g transform="translate(32, 80)">
+    <rect x="0" y="0" width="254" height="196" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2" filter="url(#sh)"/>
+    <rect x="14" y="14" width="96" height="22" rx="6" fill="#E2E8F0"/>
+    <text x="62" y="29" text-anchor="middle" class="mono stage-lbl" fill="#334155">STAGE 1 · BC</text>
+    <text x="14" y="58" class="font card-h">人类录像行为克隆</text>
+    <text x="14" y="80" class="font body">• 两阶段 Elo 课程 + S4 精调</text>
+    <text x="14" y="99" class="font body">• 温度校准建立人类基线分布</text>
+    <text x="14" y="118" class="font body">• 冻结产物作后续锚点与熵参考</text>
+    <rect x="14" y="140" width="226" height="42" rx="8" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="24" y="158" class="font metric" fill="#334155">冻结产出：anchor_s4_bc</text>
+    <text x="24" y="174" class="font body">为 Stage 2/3 提供 KL 教师与基线</text>
+  </g>
+
+  <line x1="286" y1="178" x2="318" y2="178" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Stage 2 -->
+  <g transform="translate(322, 80)">
+    <rect x="0" y="0" width="270" height="196" rx="12" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.2" filter="url(#sh)"/>
+    <rect x="14" y="14" width="136" height="22" rx="6" fill="#DBEAFE"/>
+    <text x="82" y="29" text-anchor="middle" class="mono stage-lbl" fill="#1D4ED8">STAGE 2 · g00..g53</text>
+    <text x="14" y="58" class="font card-h">人类锚定 PPO 联赛</text>
+    <text x="14" y="80" class="font body">• main_kl=0.06 · γ=0.999 · PFSP</text>
+    <text x="14" y="99" class="font body">• 1:1 (LE/ME) 排班 + 高费符卡专项</text>
+    <text x="14" y="118" class="font body">• 累计 1.90 亿帧 / 10,011 次更新</text>
+    <rect x="14" y="140" width="242" height="42" rx="8" fill="#FFFFFF" stroke="#BFDBFE"/>
+    <text x="24" y="158" class="font metric" fill="#1D4ED8">阶段冠军：main_g49 (池 68)</text>
+    <text x="24" y="174" class="font body">稳定压制普通玩家，进入人类约束高原</text>
+  </g>
+
+  <line x1="592" y1="178" x2="624" y2="178" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- P2 Gate -->
+  <g transform="translate(628, 80)">
+    <rect x="0" y="0" width="212" height="196" rx="12" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.2" filter="url(#sh)"/>
+    <rect x="14" y="14" width="124" height="22" rx="6" fill="#FEF3C7"/>
+    <text x="76" y="29" text-anchor="middle" class="mono stage-lbl" fill="#B45309">GATE · P2 对照</text>
+    <text x="14" y="58" class="font card-h">冻结同起点实验</text>
+    <text x="14" y="80" class="font body">• 固定对手池、权重与种子</text>
+    <text x="14" y="99" class="font body">• 单变量对比 KL 0.06 vs 0.03</text>
+    <text x="14" y="118" class="font body">• 4 道防退化红线独立复评</text>
+    <rect x="14" y="140" width="184" height="42" rx="8" fill="#FFFFFF" stroke="#FDE68A"/>
+    <text x="24" y="158" class="font metric" fill="#B45309">验收入选：KL = 0.03</text>
+    <text x="24" y="174" class="font body">fork_stage3_league 开新档</text>
+  </g>
+
+  <line x1="840" y1="178" x2="872" y2="178" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Stage 3 -->
+  <g transform="translate(876, 80)">
+    <rect x="0" y="0" width="292" height="196" rx="12" fill="#ECFDF5" stroke="#34D399" stroke-width="1.5" filter="url(#sh)"/>
+    <rect x="14" y="14" width="142" height="22" rx="6" fill="#D1FAE5"/>
+    <text x="85" y="29" text-anchor="middle" class="mono stage-lbl" fill="#047857">STAGE 3 · r00..r17</text>
+    <text x="14" y="58" class="font card-h">机器自博弈进化 (旗舰产出)</text>
+    <text x="14" y="80" class="font body">• main_kl=0.03 · 3:1 (LE/ME) 排班</text>
+    <text x="14" y="99" class="font body">• 累计 2.51 亿帧 / 13,250 更新 (池 89)</text>
+    <text x="14" y="118" class="font body">• 盲测 yidhar_b88 连续 8:0 (+15,658)</text>
+    <rect x="14" y="140" width="264" height="42" rx="8" fill="#FFFFFF" stroke="#6EE7B7"/>
+    <text x="24" y="158" class="font metric" fill="#047857">旗舰 main_r13 · 网战大厅对 5+ 水准</text>
+    <text x="24" y="174" class="font body">16:0 胜 g49/g33 · 9:7 破防 r12 (B/F=1.00)</text>
+  </g>
+
+  <text x="32" y="302" class="font foot">注：Stage 3 沿用 Stage 2 的对手池与累计帧数计数器，2.51 亿帧为总累计值（非相加关系）。</text>
+</svg>

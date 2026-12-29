@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 796" width="1200" height="796">
+  <defs>
+    <style>
+      .font { font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; }
+      .mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+      .title { font-size: 20px; font-weight: 700; fill: #0F172A; }
+      .subtitle { font-size: 12.5px; font-weight: 500; fill: #475569; }
+      .layer-tag { font-size: 11px; font-weight: 700; letter-spacing: 0.6px; }
+      .card-title { font-size: 14px; font-weight: 700; fill: #0F172A; }
+      .card-sub { font-size: 11.5px; font-weight: 600; fill: #334155; }
+      .item { font-size: 11.5px; fill: #475569; }
+      .badge-txt { font-size: 10.5px; font-weight: 700; }
+      .arrow-lbl { font-size: 11px; font-weight: 600; fill: #334155; }
+      .foot { font-size: 11px; fill: #64748B; }
+    </style>
+
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F8FAFC"/>
+    </linearGradient>
+    <linearGradient id="nnGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#EEF2FF"/>
+      <stop offset="100%" stop-color="#F5F3FF"/>
+    </linearGradient>
+    <linearGradient id="trainGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#EFF6FF"/>
+      <stop offset="100%" stop-color="#F0F9FF"/>
+    </linearGradient>
+    <linearGradient id="liveGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ECFDF5"/>
+      <stop offset="100%" stop-color="#F0FDF4"/>
+    </linearGradient>
+    <linearGradient id="bridgeGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="100%" stop-color="#FEFCE8"/>
+    </linearGradient>
+
+    <filter id="shadow" x="-3%" y="-4%" width="106%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+
+    <marker id="arrowSlate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#475569"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#059669"/>
+    </marker>
+    <marker id="arrowPurple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#6D28D9"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Canvas -->
+  <rect x="2" y="2" width="1196" height="792" rx="16" fill="url(#bgGrad)" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="36" y="42" class="font title">SokuRL-FastPPO · Suika-Griffin-v1 端到端系统架构</text>
+  <text x="36" y="64" class="font subtitle">60 Hz 物理引擎接入 · 单源 Semi-MDP 闭环 · Griffin 长短时序网络 · 零 Torch 训练集群 &amp; AVX2 低延迟实机</text>
+
+  <!-- Header Metric Pills (generous horizontal padding) -->
+  <g transform="translate(744, 24)">
+    <rect x="0" y="0" width="142" height="28" rx="14" fill="#EEF2FF" stroke="#C7D2FE"/>
+    <text x="71" y="18" text-anchor="middle" class="mono badge-txt" fill="#4338CA">2.61M Live Params</text>
+  </g>
+  <g transform="translate(896, 24)">
+    <rect x="0" y="0" width="144" height="28" rx="14" fill="#EFF6FF" stroke="#BFDBFE"/>
+    <text x="72" y="18" text-anchor="middle" class="mono badge-txt" fill="#1D4ED8">3k~4.1k env FPS</text>
+  </g>
+  <g transform="translate(1050, 24)">
+    <rect x="0" y="0" width="114" height="28" rx="14" fill="#ECFDF5" stroke="#A7F3D0"/>
+    <text x="57" y="18" text-anchor="middle" class="mono badge-txt" fill="#047857">0.2~0.3 ms/f</text>
+  </g>
+
+  <line x1="36" y1="80" x2="1164" y2="80" stroke="#E2E8F0" stroke-width="1"/>
+
+  <!-- ==================== LAYER 1: GAME & NATIVE WIN32 BRIDGE ==================== -->
+  <g transform="translate(36, 98)">
+    <rect x="0" y="0" width="1128" height="122" rx="12" fill="url(#bridgeGrad)" stroke="#FDE68A" stroke-width="1.2" filter="url(#shadow)"/>
+    <rect x="16" y="12" width="224" height="22" rx="6" fill="#FEF3C7"/>
+    <text x="26" y="27" class="font layer-tag" fill="#B45309">LAYER 1 · 游戏引擎与 Win32 桥接层</text>
+
+    <rect x="16" y="44" width="348" height="64" rx="8" fill="#FFFFFF" stroke="#FCD34D" stroke-width="1"/>
+    <text x="30" y="65" class="font card-title">无头加速训练副本 (16× Workers)</text>
+    <text x="30" y="83" class="mono item">th123.exe + vnext_soku_null.dll</text>
+    <text x="30" y="99" class="font item">空渲染锁步推进 · 端口隔离 · 崩溃自动重建</text>
+
+    <rect x="382" y="44" width="364" height="64" rx="8" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.3"/>
+    <text x="396" y="65" class="font card-title">vnext_soku_bridge.dll (Win32 C++20)</text>
+    <text x="396" y="83" class="mono item">Kind-2 帧状态 · Kind-6 扩展 · Kind-7 确认快照</text>
+    <text x="396" y="99" class="font item">EXT_OBJ_SEQ (0x10) 序列尾段 · 5 级对象优先级预算</text>
+
+    <rect x="764" y="44" width="348" height="64" rx="8" fill="#FFFFFF" stroke="#FCD34D" stroke-width="1"/>
+    <text x="778" y="65" class="font card-title">实机 / giuroll 网战回调接入</text>
+    <text x="778" y="83" class="mono item">addRollbackCb · 48 槽零分配环 · stallLatch</text>
+    <text x="778" y="99" class="font item">实机 99.9% 确认帧覆盖 · 停顿锁键不丢租约</text>
+  </g>
+
+  <!-- Connector 1 -> 2 (spacious 50px vertical gap) -->
+  <line x1="600" y1="220" x2="600" y2="266" stroke="#475569" stroke-width="2" marker-end="url(#arrowSlate)"/>
+  <rect x="440" y="230" width="320" height="22" rx="11" fill="#F1F5F9" stroke="#CBD5E1"/>
+  <text x="600" y="245" text-anchor="middle" class="mono arrow-lbl">TCP 二进制流 (60 fps / Lockstep) ⇄ 逐帧按键</text>
+
+  <!-- ==================== LAYER 2: SINGLE-SOURCE CLOSED-LOOP RUNTIME ==================== -->
+  <g transform="translate(36, 270)">
+    <rect x="0" y="0" width="1128" height="148" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2" filter="url(#shadow)"/>
+    <rect x="16" y="12" width="290" height="22" rx="6" fill="#E2E8F0"/>
+    <text x="26" y="27" class="font layer-tag" fill="#334155">LAYER 2 · 单源特征、控制与公平视野闭环</text>
+
+    <rect x="16" y="44" width="356" height="88" rx="8" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1"/>
+    <text x="30" y="65" class="font card-title">LiveFeatureBuilderVNext (零 Torch)</text>
+    <text x="30" y="84" class="font item">• 己方/对手/相对几何/手牌/天气 + 4 槽在途按键 K</text>
+    <text x="30" y="101" class="font item">• 双 24 槽无特效战术对象池 + 无框母弹欧氏回退</text>
+    <text x="30" y="118" class="font item">• 离线分片提取与在线推理 100% 数值对齐</text>
+
+    <rect x="386" y="44" width="356" height="88" rx="8" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1"/>
+    <text x="400" y="65" class="font card-title">MacroExecutorVNext (单源 Semi-MDP)</text>
+    <text x="400" y="84" class="font item">• 普通/飞行、必杀、冲刺统一收束至带 hold 动作树</text>
+    <text x="400" y="101" class="font item">• 6 类公平视野反射打断，忙帧（68%）强制推进记忆</text>
+    <text x="400" y="118" class="font item">• 训练前硬断言同动作对数概率差 lp_diff &lt; 1e-4</text>
+
+    <rect x="756" y="44" width="356" height="88" rx="8" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1"/>
+    <text x="770" y="65" class="font card-title">网战倒带环 &amp; 公平人类反应帧</text>
+    <text x="770" y="84" class="font item">• 16 帧状态快照环：显式重算全恢复 / 静默回滚解宏</text>
+    <text x="770" y="101" class="font item">• 飞行 214 独立动作大类保护，根治回滚卡飞</text>
+    <text x="770" y="118" class="font item">• 反应帧 0~30f 仅延对手全量信息，外推钳位 ≤ 9f</text>
+  </g>
+
+  <!-- Connector 2 -> 3 (spacious 50px vertical gap) -->
+  <line x1="600" y1="418" x2="600" y2="464" stroke="#6D28D9" stroke-width="2" marker-end="url(#arrowPurple)"/>
+  <rect x="470" y="428" width="260" height="22" rx="11" fill="#F5F3FF" stroke="#DDD6FE"/>
+  <text x="600" y="443" text-anchor="middle" class="mono arrow-lbl" fill="#5B21B6">15 路多模态张量 [1, ...] 逐帧输入</text>
+
+  <!-- ==================== LAYER 3: GRIFFIN NEURAL BACKBONE ==================== -->
+  <g transform="translate(36, 468)">
+    <rect x="0" y="0" width="1128" height="114" rx="12" fill="url(#nnGrad)" stroke="#C4B5FD" stroke-width="1.3" filter="url(#shadow)"/>
+    <rect x="16" y="12" width="286" height="22" rx="6" fill="#EDE9FE"/>
+    <text x="26" y="27" class="font layer-tag" fill="#5B21B6">LAYER 3 · SuikaPolicyVNext (Griffin-v1 核心)</text>
+
+    <rect x="16" y="44" width="246" height="56" rx="8" fill="#FFFFFF" stroke="#A78BFA" stroke-width="1"/>
+    <text x="139" y="65" text-anchor="middle" class="font card-title">1. 多模态独立编码</text>
+    <text x="139" y="84" text-anchor="middle" class="font item">己/敌/相对/卡组/天气 + 对象注意力池化</text>
+
+    <line x1="262" y1="72" x2="292" y2="72" stroke="#6D28D9" stroke-width="1.8" marker-end="url(#arrowPurple)"/>
+
+    <rect x="296" y="44" width="256" height="56" rx="8" fill="#FFFFFF" stroke="#8B5CF6" stroke-width="1.3"/>
+    <text x="424" y="65" text-anchor="middle" class="font card-title">2. RG-LRU 长期记忆主干</text>
+    <text x="424" y="84" text-anchor="middle" class="font item">跨小局保留对手节奏与习惯 · 换场清空</text>
+
+    <line x1="552" y1="72" x2="582" y2="72" stroke="#6D28D9" stroke-width="1.8" marker-end="url(#arrowPurple)"/>
+
+    <rect x="586" y="44" width="268" height="56" rx="8" fill="#FFFFFF" stroke="#8B5CF6" stroke-width="1.3"/>
+    <text x="720" y="65" text-anchor="middle" class="font card-title">3. 64 帧 RoPE 局部注意力</text>
+    <text x="720" y="84" text-anchor="middle" class="font item">精细刻画近 1 秒立回与弹幕 · 换小局清 KV</text>
+
+    <line x1="854" y1="72" x2="884" y2="72" stroke="#6D28D9" stroke-width="1.8" marker-end="url(#arrowPurple)"/>
+
+    <rect x="888" y="44" width="224" height="56" rx="8" fill="#FFFFFF" stroke="#A78BFA" stroke-width="1"/>
+    <text x="1000" y="65" text-anchor="middle" class="font card-title">4. 统一动作树 &amp; Critic</text>
+    <text x="1000" y="84" text-anchor="middle" class="font item">Intent / Dir / Btn / Trig / Hold + V(s)</text>
+  </g>
+
+  <!-- Split Connectors 3 -> 4L & 4R (spacious 56px vertical gap) -->
+  <path d="M 380 582 L 380 606 L 312 606 L 312 634" fill="none" stroke="#2563EB" stroke-width="2" marker-end="url(#arrowBlue)"/>
+  <path d="M 820 582 L 820 606 L 888 606 L 888 634" fill="none" stroke="#059669" stroke-width="2" marker-end="url(#arrowGreen)"/>
+
+  <rect x="196" y="595" width="232" height="22" rx="11" fill="#EFF6FF" stroke="#BFDBFE"/>
+  <text x="312" y="610" text-anchor="middle" class="font arrow-lbl" fill="#1D4ED8">共享内存整段轨迹 → GPU PPO 更新</text>
+
+  <rect x="772" y="595" width="232" height="22" rx="11" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="888" y="610" text-anchor="middle" class="font arrow-lbl" fill="#047857">导出二进制权重 → 实机 AVX2 前向</text>
+
+  <!-- ==================== LAYER 4L: TRAINING PLATFORM ==================== -->
+  <g transform="translate(36, 638)">
+    <rect x="0" y="0" width="552" height="120" rx="12" fill="url(#trainGrad)" stroke="#93C5FD" stroke-width="1.3" filter="url(#shadow)"/>
+    <rect x="16" y="12" width="268" height="22" rx="6" fill="#DBEAFE"/>
+    <text x="26" y="27" class="font layer-tag" fill="#1D4ED8">LAYER 4A · 三阶段 PPO 种群联赛训练平台</text>
+
+    <text x="20" y="57" class="font card-sub">Stage 1 BC 课程 → Stage 2 人类锚定 (g) → Stage 3 机器进化 (r)</text>
+    <text x="20" y="77" class="font item">• 解耦三参考：对战锚点 + 主/副前向 KL 教师 + 首次自适应熵校准</text>
+    <text x="20" y="95" class="font item">• PFSP 难度抽样 · 3:1 (LE/ME) 排班 · 里程碑登记 · P2/P3/P4 对照实验器</text>
+    <text x="20" y="112" class="font item">• 战斗诊断（长飞净伤 / 符卡漏斗）+ 隔离端口外部盲测守护</text>
+  </g>
+
+  <!-- ==================== LAYER 4R: LIVE INFERENCE & WEB ==================== -->
+  <g transform="translate(612, 638)">
+    <rect x="0" y="0" width="552" height="120" rx="12" fill="url(#liveGrad)" stroke="#6EE7B7" stroke-width="1.3" filter="url(#shadow)"/>
+    <rect x="16" y="12" width="260" height="22" rx="6" fill="#D1FAE5"/>
+    <text x="26" y="27" class="font layer-tag" fill="#047857">LAYER 4B · C++ AVX2 实机与 Web 控制台</text>
+
+    <text x="20" y="57" class="font card-sub">VNextFastInfer.dll (x64 C++20 AVX2/FMA) + battle_web.py</text>
+    <text x="20" y="77" class="font item">• 零 PyTorch 依赖单帧推理 0.2~0.3 ms，原生支持 RG-LRU/KV 快照倒带</text>
+    <text x="20" y="95" class="font item">• 网页一键切换本地对战 / giuroll 网战 / 双 AI 观战，监听 127.0.0.1:17080</text>
+    <text x="20" y="112" class="font item">• 实时遥测（席位 / K / 确认帧 L / 回滚统计）+ 反应帧 0/10/14/18/自定义</text>
+  </g>
+
+  <!-- Footer -->
+  <text x="36" y="780" class="font foot">SokuRL-FastPPO (MIT-NC-1.0) · 完整设计取舍与避坑经验见 docs/PROJECT_RETROSPECTIVE.md</text>
+  <text x="1164" y="780" text-anchor="end" class="mono foot">251M Frames · 13,250 Updates · 89-Agent Pool</text>
+</svg>
