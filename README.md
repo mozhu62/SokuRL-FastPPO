@@ -1,62 +1,169 @@
+<div align="center">
+
 # SokuRL-FastPPO · Suika-Griffin-v1
 
-**[MIT-NC-1.0](LICENSE) 自定义非商业许可，禁止 Anthropic / Claude 使用。** 仅供个人学习、非商业科研及教学。商业使用须取得书面授权。请先阅读许可全文和[第三方说明](THIRD_PARTY_NOTICES.md)。
+**面向《东方非想天则》60 fps 实时格斗对抗的三阶段强化学习训练系统与低延迟实机推理引擎**
 
-**找旧版灵梦 Keyframe-93 / FiLM？** 请切换到 [legacy-v1 分支](https://github.com/mozhu62/SokuRL-FastPPO/tree/legacy-v1)，对应提交 `fec64dd`。旧版保留当时的许可。
+[![License: MIT-NC-1.0](https://img.shields.io/badge/License-MIT--NC--1.0-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB.svg)](requirements.txt)
+[![Architecture](https://img.shields.io/badge/Backbone-Griffin%20RG--LRU%20%2B%2064f%20RoPE-6f42c1.svg)](docs/ARCHITECTURE_MASTER_PLAN.md)
+[![Inference](https://img.shields.io/badge/C%2B%2B20%20AVX2%2FFMA-0.2~0.3%20ms%2Fframe-2ea44f.svg)](suika_vnext/cpp/VNextFastInfer.cpp)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%2F%20Win32%20Bridge-0078D6.svg)](docs/SOFTWARE_ARCHITECTURE.md)
 
-本仓库完整公开《东方非想天则》萃香 AI 的三阶段训练系统，从录像行为克隆、人类锚定 PPO 联赛，到独立对照实验与机器自博弈。实机端包含 V14 级确认帧倒带引擎和 0～30 帧可调的对手观测延迟。
+[核心成果](#-核心成果与实测指标) · [系统架构](#-系统架构) · [快速验证](#-快速开始与离线验证) · [三阶段训练](#-三阶段训练流水线) · [实机网战与反应帧](#-实机对战确认帧倒带与反应帧) · [工程复盘](docs/PROJECT_RETROSPECTIVE.md) · [许可证](#-许可协议与合规说明)
 
-训练已在 `main_r17` 停机，累计 2.51 亿帧、13,250 次更新，最终模型池有 89 个模型。综合跨代复评与真人实战，项目组选择 `main_r13`。自动选冠与实战选择为何有出入，见复盘第 5 节。
+</div>
 
-本版不附带模型权重、游戏文件、玩家录像、编译好的运行库或外部协议包。没有游戏也能读模型、运行合成数据测试。采集录像、实机训练和对战需要另备游戏和适配器。
+> [!IMPORTANT]
+> **许可限制**：本项目采用作者自定义 [**MIT-NC-1.0**](LICENSE) 协议，仅限非商业个人学习、科研与教学，**严格禁止任何商业用途，且禁止 Anthropic / Claude 系列模型、代理与服务访问、使用或训练**。请在使用前完整阅读 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+>
+> **历史版本**：寻找旧版灵梦 `Keyframe-93 / FiLM` 架构请切换至 [`legacy-v1`](https://github.com/mozhu62/SokuRL-FastPPO/tree/legacy-v1) 分支（提交 `fec64dd`）。
 
-[工程经验复盘](docs/PROJECT_RETROSPECTIVE.md) · [三阶段训练手册](docs/TRAINING_SYSTEM_PLAYBOOK.md) · [架构导览](docs/ARCHITECTURE_MASTER_PLAN.md) · [离线图解](docs/suika_vnext_architecture.html) · [模块边界](docs/SOFTWARE_ARCHITECTURE.md) · [设计取舍](docs/ADR_DECISIONS.md)
+---
 
-## 从一帧看到一场
+## 项目定位
 
-1. **感知**　游戏每秒推进 60 帧。己方、对手、手牌和双方弹幕经独立编码，忙于执行动作时仍更新观察。
-2. **记忆**　RG-LRU 保留跨小局的对手信息，带 RoPE 的局部注意力处理最近 64 帧。换小局清短期缓存，换对手清整场状态。
-3. **操作**　普通输入（含飞行）、必杀和双击冲刺共用一棵带 hold 的动作树。控制器将方向、按键和持续时长还原为逐帧输入。
-4. **训练**　先用两段 BC 课程学习人类录像并校准动作分布，再以人类 BC 为锚点，通过前向 KL、自适应熵和 PPO 改进策略。第三阶段可分别配置对战锚点、双 KL 教师和熵参考。联赛以 PFSP 采样，用实测矩阵和对称 Nash 选择冠军。
-5. **评测**　固定双方卡组、换边打完整 BO3。外部盲测单独统计。高费符卡陪练用于检查天手和大鬼的应对。
+**SokuRL-FastPPO (`Suika-Griffin-v1`)** 是一套面向 60 fps 实时格斗游戏（《东方非想天则》/ Touhou Hisoutensoku 1.10a）的端到端强化学习工程框架。本仓库完整公开从**人类录像行为克隆（Stage 1）**、**人类锚定 PPO 种群联赛（Stage 2）**、**独立对照实验与机器自博弈进化（Stage 3）**，到 **C++ AVX2 实时推理、giuroll 确认帧回滚倒带、可调人类反应帧控制与本地 Web 控制台**的全链路源码与工程复盘。
 
-## 先跑模型测试
+本仓库坚持**知识与代码轻量化开源原则**：不附带模型权重、游戏本体、玩家录像、预编译运行库或第三方协议包；无游戏环境即可直接审阅架构并运行合成数据回归测试。
 
-建议 Windows x64、Python 3.11～3.13。请先装与本机设备匹配的 PyTorch。下面的 PowerShell 命令都在仓库根目录执行。
+---
+
+## 核心成果与实测指标
+
+萃香（Suika）三阶段主线已于 `main_r17` 完成阶段性收官停机，累计训练 **2.51 亿环境帧 / 13,250 次 PPO 更新 / 89 模型对手池**。结合跨代复评与实机表现，综合旗舰版本为 **`main_r13`**。
+
+### 1. 训练规模与系统吞吐
+
+| 维度 | 实测指标 | 说明 |
+|---|---|---|
+| **在线推理参数量** | `2.61M`（总参数 `3.15M`） | RG-LRU 跨小局记忆 + 64 帧 RoPE 局部注意力 + 双 24 槽战术对象池 |
+| **单卡采样吞吐** | **`3,000 ~ 4,100 env FPS`** | 16 路零 Torch 共享内存 Worker + 原生 C++ AVX2 推理 |
+| **实机单帧推理耗时** | **`0.2 ~ 0.3 ms` (p50)** | 60 Hz 实机稳定零掉帧，宏保持帧仍全量推进时序状态 |
+| **累计训练量** | **`2.51 亿帧` / `13,250` 更新** | Stage 2 `g00..g53`（1.90 亿帧）→ Stage 3 `r00..r17`（续训至 2.51 亿帧） |
+| **网战回滚稳定性** | **99.9% 确认帧 / 0 掉帧** | 实机 `giuroll` 对局单场稳定承接 100+ 次回滚，无卡飞与内存泄漏 |
+| **真人实战大厅水平** | **对 5 以上水准** | 实机网战大厅中获高段位实战玩家评价为对 5 以上强度 |
+
+### 2. 外部盲测与跨代基准（对称换边完整 BO3）
+
+外部盲测采用 4 对换边（8 场 BO3，小局上限 16 胜）；内部跨代复评采用 8 对换边（16 场 BO3）。仅计入完整无截断配对，血差从候选视角按整场均值统计。
+
+| 候选模型 | 对手 | 战绩（BO3 / 小局） | 场均血差 | 评估结论 |
+|---|---|---:|---:|---|
+| `main_r00` | 外部盲测 `yidhar_b88` | `8:0` / `16:0` | `+15,095` | Stage 3 起点即实现外部基准零封 |
+| `main_r05` | 外部盲测 `yidhar_b88` | `8:0` / `16:0` | `+14,807` | 持续保持全胜与零截断 |
+| `main_r10` | 外部盲测 `yidhar_b88` | `8:0` / `16:0` | **`+15,658`** | 外部盲测压制血差峰值，该基准已达饱和 |
+| **`main_r13`** | Stage 2 冠军 `main_g49` | **`16:0`** / `32:2` | **`+11,117`** | 对人类锚定阶段冠军实现代际碾压 |
+| **`main_r13`** | 历史强模型 `main_g33` | **`16:0`** | **`+12,090`** | 验证稀疏矩阵回退选冠问题（详见复盘第 5 节） |
+| **`main_r13`** | 高防御版本 `main_r12` | **`9:7`** / `23:20` | `+1,881` | 攻防比 `B/F = 1.00`，正面击穿高防御龟壳打法 |
+
+> [!NOTE]
+> 关于大规模稀疏矩阵下自动 Nash 选冠失真、Exploiter 后期算力空转以及 `main_r13` 成为最终综合旗舰的完整数据论证，请参阅 [工程经验复盘（`docs/PROJECT_RETROSPECTIVE.md`）](docs/PROJECT_RETROSPECTIVE.md)。
+
+---
+
+## 系统架构
+
+```text
+┌────────────────────────────────────────────────────────────────────────────┐
+│                   东方非想天则 1.10a (60 Hz 物理引擎)                       │
+│  [无头加速采样: 16x Worker + vnext_soku_null]  │  [实机/网战: giuroll 回调] │
+└──────────────────────┬─────────────────────────┴─────────────┬─────────────┘
+                       │ TCP 二进制流 (Kind 2 / 6 / 7 + 0x10 序列尾段)
+                       ▼                                       ▼
+┌────────────────────────────────────────┐   ┌───────────────────────────────┐
+│   vnext_soku_bridge.dll (Win32 C++20)  │   │  48 槽零分配确认帧环 & 停顿锁  │
+│   · 5 级优先对象预算 (ext_budget.hpp)  │   │  · addRollbackCb 实时回滚追踪  │
+│   · 0x10 对象序列号防无框母弹漏检       │   │  · stallLatch 防卡顿丢租约     │
+└──────────────────────┬─────────────────┘   └───────────────┬───────────────┘
+                       └──────────────────┬──────────────────┘
+                                          ▼
+┌────────────────────────────────────────────────────────────────────────────┐
+│             单源实时控制与特征闭环 (Online / Offline 位级对齐)              │
+│  · LiveFeatureBuilderVNext: 自/敌/相对几何/手牌/天气/双24槽无特效战术对象池  │
+│  · MacroExecutorVNext + 6 触发反射打断: 忙帧必推记忆，lp_diff < 1e-4       │
+│  · Rollback 16 帧状态环 (显式重算全恢复 / 静默回滚清记忆与飞行 214 保护)    │
+│  · 人类反应帧 (0~30f): 仅延对手全量视觉与反射，特征外推钳位 ≤ 9f 防 OOD     │
+└──────────────────────┬─────────────────────────────────┬───────────────────┘
+                       │ 共享内存整段轨迹 (Zero-Torch)   │ 单帧推理 (0.2~0.3ms)
+                       ▼                                 ▼
+┌────────────────────────────────────────┐   ┌───────────────────────────────┐
+│        三阶段强化学习训练平台           │   │  VNextFastInfer.dll (AVX2/FMA)│
+│  · Stage 1: 两阶段 BC 课程 + S4 校准   │   │  · 无 PyTorch 依赖原生前向     │
+│  · Stage 2: 人类锚定 PPO + PFSP 联赛   │   │  · 完整支持 RG-LRU/KV 状态快照 │
+│  · Stage 3: P2/P3/P4 对照 + r 系列进化 │   │  · 自动兼容 PyTorch CPU 回退   │
+└────────────────────────────────────────┘   └───────────────────────────────┘
+```
+
+### 核心工程设计
+
+- **长短双尺度时序记忆（Griffin-v1）**：`RG-LRU` 跨小局保留对手习惯与节奏记忆，64 帧 `RoPE` 局部滑窗注意力刻画帧级立回与弹幕轨迹；小局切换仅清短期缓存，整场切换清空全状态。
+- **单源 Semi-MDP 闭环**：普通移动/飞行、必杀前缀、双击冲刺统一归并至带 `hold` 的动作树；离线标签提取与在线推理共用同一套零依赖状态机与反射打断判定，每个有效模拟帧强制推进记忆。
+- **无框母弹观测与对象预算**：通过桥接 `EXT_OBJ_SEQ=0x10` 附带同序对象序列号，配合角色战术规则与无框欧氏距离回退，消除萃香 C 弹等初生无判定框弹幕的观测盲区。
+- **解耦的三教师控制**：支持独立配置对战锚点（Anchor）、主/副前向 KL 教师（BC 与已验收里程碑权重）以及首次熵参考模型，配合梯度余弦探针与战斗诊断指标（长飞净伤、高费符卡就绪/宣言漏斗）严格防退化。
+
+---
+
+## 快速开始与离线验证
+
+环境要求：**Windows x64**、**Python 3.11 ～ 3.13**，以及与本机设备匹配的 **PyTorch**。以下命令均在仓库根目录的 PowerShell 中执行。
+
+### 1. 安装依赖并运行全量回归测试
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+
+# 离线单元测试（无外部 soku_ai / DLL / PyArrow 时自动跳过对应可选用例）
 python -B -m unittest discover -s tests
 python -B tests/test_vnext_architecture.py
 ```
 
-无需手建输出目录。缺少外部 `soku_ai`、推理 DLL 或 PyArrow 时，对应的协议、原生推理或分片测试会跳过。架构脚本还会检查本机是否具备实录训练与验证分片。原生推理需要支持 AVX2 和 FMA 的 x64 CPU 和带 C++ 工作负载的 Visual Studio。下列批处理自动查找 MSVC，也可将 `SOKU_VCVARSALL` 指向 `vcvarsall.bat`。
+### 2. 编译原生 C++ 加速与游戏桥接（可选）
+
+原生推理与解包需要支持 **AVX2 / FMA** 的 x64 CPU 及带 C++ 桌面开发工作负载的 Visual Studio（脚本自动经 `vswhere` 探测，也可通过 `SOKU_VCVARSALL` 手动指定 `vcvarsall.bat`）：
 
 ```powershell
+# 编译 x64 AVX2 推理引擎与快速解包库
 .\suika_vnext\cpp\build_infer.bat
 .\cpp\build_vnext_accel.bat
+
+# 验证原生推理与战术对象规则位级一致
 python -B tests/test_play_live_cpp.py
 python -B tests/test_suika_tactical_objects.py
 ```
 
-## 准备实机依赖
+编译 Win32 游戏桥接模块（`build/vnext_soku_bridge.dll` 与无头渲染桩 `build/vnext_soku_null.dll`）需自行准备 [SokuLib](https://github.com/SokuDev/SokuLib) 源码、DirectX 头文件及 Win32 `SokuLib.lib`：
 
-| 环境变量 | 用途 | 缺省位置 |
+```powershell
+$env:SOKULIB_ROOT = "<path-to-SokuLib>"       # 含 src/SokuLib.hpp 与 directx/
+$env:SOKULIB_LIB  = "<path-to-SokuLib.lib>"   # Win32 Release 静态库
+.\cpp\build_vnext_bridge.bat
+```
+
+### 3. 实机与训练路径配置（环境变量）
+
+| 环境变量 | 说明 | 默认相对路径 |
 |---|---|---|
-| `SOKU_AI_PYTHON_DIR` | 包含 `soku_ai` 的 Python 目录 | `external/python` |
-| `SOKU_HEADLESS_DIR` | 已配置加载器、角色档案和桥接模块的无头游戏模板 | `runtime_headless` |
-| `SOKU_GAME_DIR` | 已安装桥接模块的独立窗口客户端 | `runtime_gui` |
-| `SOKU_WORKERS_ROOT` | 独立采样副本 | `data/workers` |
-| `SOKU_SHARDS_DIR` | 录像分片 | `data/shards` |
-| `SOKU_BLIND_OPPONENT_CKPT` | 自备的兼容外部盲测权重 | `external/yidhar_b88.pt` |
+| `SOKU_AI_PYTHON_DIR` | 外部 `soku_ai` 协议、特征与知识表包目录 | `external/python` |
+| `SOKU_HEADLESS_DIR` | 已配置桥接与空渲染模块的无头游戏模板目录 | `runtime_headless` |
+| `SOKU_GAME_DIR` | 已安装桥接模块的独立实机窗口客户端目录 | `runtime_gui` |
+| `SOKU_WORKERS_ROOT` | 多进程无头采样独立副本根目录 | `data/workers` |
+| `SOKU_SHARDS_DIR` | 预处理后的录像训练分片目录 | `data/shards` |
+| `SOKU_BLIND_OPPONENT_CKPT` | 外部盲测对手权重文件 | `external/yidhar_b88.pt` |
 
-`soku_ai` 需提供协议、输入执行、特征和知识表接口，详见[依赖清单](docs/SOFTWARE_ARCHITECTURE.md)。它不在 requirements.txt 中。游戏桥还需自行提供 SokuLib 与 DirectX 头文件。将 `SOKULIB_ROOT` 指向含 `src` 和 `directx` 的目录，将 `SOKULIB_LIB` 指向 Win32 版 `SokuLib.lib`，运行 `.\cpp\build_vnext_bridge.bat`。窗口客户端使用 `build/vnext_soku_bridge.dll`，空渲染模块只用于无头采样。
+外部接口契约详见 [模块边界与依赖清单](docs/SOFTWARE_ARCHITECTURE.md)。
 
-## 第一阶段　从录像学操作
+---
 
-将获准使用的录像与清单 `manifest_all.jsonl` 放入 `data/replays`。清单每行一条 JSON，字段见[数据说明](docs/SOFTWARE_ARCHITECTURE.md)。先用少量录像验证采集，再批量生成分片。
+## 三阶段训练流水线
+
+完整操作手册、断点续训、谱系修复与防退化红线见 [三阶段训练手册](docs/TRAINING_SYSTEM_PLAYBOOK.md)。
+
+### Stage 1：人类录像采集与两阶段 BC 课程
+
+将合法获取的录像与清单 `manifest_all.jsonl` 放入 `data/replays`，先跑 10 场冒烟验证再全量提取与训练：
 
 ```powershell
 python -B scripts/build_vnext_manifest.py
@@ -65,68 +172,107 @@ python -B scripts/extract_vnext_corpus.py --workers 4
 python -B scripts/train_bc.py --stage two-stage --out runs/bc_v1_curriculum
 ```
 
-常规课程在 `runs/bc_v1_curriculum/stage2` 生成校准权重。若有足够的高水平内战样本，可以在此基础上做可选 S4 精调，见[高费陪练](docs/HIGHCOST_STAGE_B.md)。
+若拥有充足的高段位内战录像，可在此基础上执行 S4 精调与温度校准，并配合高费符卡陪练强化稀有局面应对（详见 [高费符卡专项手册](docs/HIGHCOST_STAGE_B.md)）。
 
-## 第二阶段　固定人类锚点的 PPO 联赛
+### Stage 2：人类锚定 PPO 种群联赛（`g` 系列）
 
-先确认无头客户端可正常启动且对应 worker 空闲。默认使用已校准的 BC，也可以显式指定 `--anchor`。先跑小预算验证，使用不同输出目录保存正式实验。
+以校准后的 BC 为固定前向 KL 教师（`main_kl=0.06`）与锚点对手，结合 PFSP 难度抽样与双类 Exploiter 持续进化：
 
 ```powershell
+# 小预算冒烟验证
 python -B scripts/run_suika_league.py --smoke --out runs/smoke
-python -B scripts/run_suika_league.py --workers 4 --out runs/league_suika_mirror_v1
+
+# 正式联赛训练（建议配合 league_supervisor.py 与 blind_exam_watcher.py）
+python -B scripts/run_suika_league.py --workers 16 --out runs/league_suika_mirror_v1
 ```
 
-[联赛手册](docs/PPO_TRAINING_ARCHITECTURE.md) 包含暂停、续训、评分与盲测方法。不要让采集器和训练器共用正在运行的 worker。
+### Stage 3：固定对照实验与机器自博弈进化（`r` 系列）
 
-## 第三阶段：独立对照实验与机器自博弈进化（r 系列）
-
-[萃香配置](configs/profiles/suika_mirror.json)提供三组实验。P2 比较 Main 的 BC 约束，P3 比较联赛陪练（LE）的 KL 强度，P4 比较弱 BC、里程碑教师和双教师。实验冻结起点、教师、对手与抽样权重，结果写到独立目录。只有通过复评的结果才用来开新档。
-
-下面以已有 `main_g50` 的联赛为例。先确认原联赛下的池、矩阵和对应权重齐全。若没有 S4 精调权重，两条命令都要用 `--anchor-ckpt` 指向原联赛使用的校准 BC。各分支顺序运行，输出目录须为空。
+[角色配置档案](configs/profiles/suika_mirror.json)内置 `P2`（Main KL 0.06 vs 0.03）、`P3`（League Exploiter KL 强弱对照）与 `P4`（弱 BC / 里程碑教师 / 双教师）三组严格对照实验。实验冻结起点、教师、对手快照与抽样分布，仅验收通过的分支才可开新档接棒：
 
 ```powershell
-$g = 'runs/league_suika_mirror_v1'
-$r = 'runs/league_suika_r_v1'
-$exp = 'runs/stage3_trials'
+$g    = 'runs/league_suika_mirror_v1'
+$r    = 'runs/league_suika_r_v1'
+$exp  = 'runs/stage3_trials'
 $init = "$g/pool/main_g50.pt"
+
+# 1. 同起点冻结对照实验（P2: 0.06 vs 0.03）
 python -B scripts/run_stage3_experiment.py --experiment P2 --arm baseline --init-ckpt $init --out "$exp/p2_a" --seed 2026
-python -B scripts/run_stage3_experiment.py --experiment P2 --arm relaxed --init-ckpt $init --pool-json "$exp/p2_a/frozen_pool.json" --out "$exp/p2_b" --seed 2026
-```
+python -B scripts/run_stage3_experiment.py --experiment P2 --arm relaxed  --init-ckpt $init --pool-json "$exp/p2_a/frozen_pool.json" --out "$exp/p2_b" --seed 2026
 
-P2 将 `main_kl` 从 0.06 调到 0.03。若 B 支通过独立复评，按[手册](docs/TRAINING_SYSTEM_PLAYBOOK.md)在原联赛目录保留 `STOP`，确认训练、监督器和盲测均已退出，再开 r 档。示例假设已有可继承的 LE 断点。没有时去掉 `--inherit-le`。
-
-```powershell
+# 2. 原联赛写入 STOP 优雅停机后，以通过复评的种子权重分叉创建 r 系列新档
 python -B scripts/fork_stage3_league.py --source $g --target $r --seed-main-ckpt "$exp/p2_b/final.pt" --inherit-le
-```
 
-核对 `fork_meta.json` 的文件指纹和种子祖先，再启动新档。系列编号从 r00 起，全局代数继续累计。每四代的陪练时段中，三次给 LE，一次给专门挑战 Main 的 ME。主线每代都训练。盲测只检查当前系列。
-
-```powershell
+# 3. 核对 fork_meta.json 指纹后启动 Stage 3 联赛（LE:ME = 3:1 排班）
 python -B scripts/league_supervisor.py --out $r --agent-prefix r --main-kl 0.03 --exploiter-schedule 3:1
 ```
 
-断链时先停机，按手册用 `repair_league_lineage.py --dry-run` 预演，核对备份和修复计划。不要把另一条实验分支的代数或父节点直接套到自己的联赛。
+---
 
-## 本地对战
+## 实机对战、确认帧倒带与反应帧
+
+### 启动本地 Web 控制台
 
 ```powershell
 python -B scripts/play_live.py --list-models
 python -B scripts/battle_web.py --open
 ```
 
-网页默认仅监听本机 `127.0.0.1:17080`。支持本地真人对战、双方同意的私人联机和双 AI 观战。可选 `champion`、`latest`、`main_g00`、`exp_g00`、`bc`、已注册专项陪练或可信本地权重。窗口推理优先使用本机编译的 C++ AVX2 后端。
+控制台默认仅监听回环地址 `127.0.0.1:17080`，支持**本地真人对战**、**双方同意的 `giuroll` 私人网战**以及**双 AI 观战**，自动优先使用本机编译的 `VNextFastInfer.dll`（AVX2）。
 
-网页有 r 系列冠军时优先选它。命令行的 `champion` 和 `latest` 仍指原 g 档。`r:champion`、`r:latest`、`main_r13` 选择 r 档，`r:v1:main_r13` 锁定版本。模型代号仅在本机存在对应权重时可用。
-
-## 实机网战确认帧倒带与 AI 反应帧
-
-使用新编译的 Win32 桥接模块和支持确认快照的协议适配器。兼容的 giuroll 通过 `addRollbackCb` 提供回滚信息。桥接端用 48 槽环保存快照，以 Kind-7 发送确认帧，停顿期间锁住输入。控制器保存 16 帧状态，分别处理显式重算和静默回滚。网页显示确认状态、网络滞后和回滚统计。没有确认流时使用延迟观测。
-
-本地和联机模式都可在网页选择反应帧，或传 `--reaction-frames 0..30`。0 沿用原有观测逻辑。开启后只延迟对手信息和对应的反射判断，保留己方即时操作。网战取确认滞后与反应帧中较大者，并保留 2 帧下限。9 帧上限只用于特征外推。以下示例为 14 帧，约 233 ms。
+- **确认帧与回滚倒带**：新桥接通过 `addRollbackCb` 接入兼容 `giuroll`，以 48 槽零分配环缓存历史状态并通过 Kind-7 流补发确认帧；控制器维护 16 帧状态快照环，分别处理**显式时间重算**（全量恢复会话/宏/在途队列）与**静默回滚**（仅恢复时序记忆并按动作大类保护飞行 `214` 与必杀输入）。
+- **公平人类反应帧（`--reaction-frames 0..30`）**：
+  - `0`（默认）：满血原生观测（约 2～4 帧）。
+  - `1..30`（网页内置 `10 / 14 / 18` 帧预设及自定义）：**仅延迟对手全量状态（坐标、动作、弹幕、血量、灵力、手牌与反射打断判定）**，保留 AI 自身 0 延迟连段与操作手感；网战自动取 `max(确认帧滞后, 2, reaction_frames)` 不叠加延迟，特征外推标量钳位在 `≤ 9` 帧防止 OOD。
 
 ```powershell
+# 本地 1P 真人 vs 2P 萃香（14 帧 ≈ 233 ms 人类高手反应）
 python -B scripts/play_live.py --mode local --launch-game --model main_r13 --reaction-frames 14
+
+# 接入已开启 allow_netplay=1 的联机客户端
 python -B scripts/play_live.py --mode netplay --attach-only --model main_r13 --reaction-frames 14
 ```
 
-第二条命令接入已开启网战桥接的窗口。已有进程不会继承后来设置的环境变量。请使用独立客户端并备份卡组。禁止在公众房间挂机或冒充真人。
+---
+
+## 仓库结构
+
+```text
+.
+├── configs/                 # 角色档案 (suika_mirror.json) 与高费专项卡组配置
+├── cpp/                     # Win32 游戏桥接 (vnext_bridge / ext_budget / wire / null) 与 x64 解包加速
+├── docs/                    # 架构总览、设计决策 ADR、三阶段训练手册与工程复盘
+├── scripts/                 # 采集、BC/PPO/联赛、Stage 3 实验、分叉、谱系修复、实机与 Web 入口
+├── suika_vnext/
+│   ├── cpp/                 # C++20 AVX2/FMA 原生推理引擎 (VNextFastInfer.cpp)
+│   ├── data/                # 实时特征组装、协议扩展、无框战术对象规则、分片与 TBPTT 加载
+│   ├── rl/                  # PPO 训练器、联赛调度、PFSP/Nash 矩阵、教师缓存、里程碑与战斗诊断
+│   ├── training/            # BC 课程训练、温度校准与检查点管理
+│   ├── web/                 # 本地对战控制台单页前端
+│   ├── controller.py        # 单源 Semi-MDP 宏执行器与反射打断
+│   ├── model.py             # SuikaPolicyVNext (Griffin RG-LRU + 局部滑窗注意力)
+│   └── session.py           # C++ / PyTorch 统一实机会话与倒带快照接口
+└── tests/                   # 194 项离线与协议/回滚/反应帧/Stage 3 自动化回归测试
+```
+
+---
+
+## 文档索引
+
+| 文档 | 内容 |
+|---|---|
+| [工程经验复盘](docs/PROJECT_RETROSPECTIVE.md) | 三阶段总账、实测战绩、八条一线踩坑教训（含稀疏 Nash 选冠失真、Exploiter 空转、网战倒带与反应帧）及换角色复用清单 |
+| [三阶段训练手册](docs/TRAINING_SYSTEM_PLAYBOOK.md) | 从录像采集、BC、Stage 2/3 联赛到断点恢复、谱系修复与防退化红线的完整 SOP |
+| [架构导览](docs/ARCHITECTURE_MASTER_PLAN.md) · [离线交互图解](docs/suika_vnext_architecture.html) | 网络拓扑、数据流与性能设计总览 |
+| [PPO 联赛架构](docs/PPO_TRAINING_ARCHITECTURE.md) | 零 Torch 多进程采样、PFSP、双类 Exploiter 与盲测评测设计 |
+| [模块边界与外部依赖](docs/SOFTWARE_ARCHITECTURE.md) | 各包职责边界、`soku_ai` 外部接口契约与清单数据格式 |
+| [架构设计决策（ADR）](docs/ADR_DECISIONS.md) | 关键技术选型与历史演进取舍记录 |
+| [高费符卡专项手册](docs/HIGHCOST_STAGE_B.md) | S4 精调与大鬼/天手高费符卡陪练构建方法 |
+
+---
+
+## 许可协议与合规说明
+
+- 本项目源码与文档基于 [**MIT-NC-1.0**](LICENSE) 发布，仅限非商业个人学习、科研及教学；商业使用须取得著作权人明确书面授权，**禁止 Anthropic, PBC 及任何 Claude 系列模型、代理与服务访问或使用**。
+- 第三方依赖（SokuLib、giuroll、PyTorch 等）及社区致谢见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- 实机控制仅限离线研究、本地测试与双方明确知情同意的私人对局，**禁止在公共大厅挂机、冒充真人或干扰正常玩家体验**。
